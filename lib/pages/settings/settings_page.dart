@@ -136,6 +136,7 @@ String _categoryPath(String location) {
     return '/settings/player';
   }
   if (_isWithinPath(location, '/settings/bangumi') ||
+      _isWithinPath(location, '/settings/webhook') ||
       _isWithinPath(location, '/settings/webdav')) {
     return '/settings/sync';
   }

@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -73,10 +72,72 @@ class AppLocalizationsEn extends AppLocalizations {
       'Startup page and displayed information';
 
   @override
+  String get webhookDescription =>
+      'Send media events to your MediaSync server.';
+
+  @override
+  String get webhookEvents =>
+      'Watch status · Personal ratings · Playback completion';
+
+  @override
+  String get webhookSettings => 'Configure Webhook';
+
+  @override
+  String get syncServicesIntro =>
+      'Enable Bangumi, WebDAV, and Webhook independently.';
+
+  @override
+  String get webhookEnable => 'Enable Webhook';
+
+  @override
+  String get webhookSecret => 'Webhook secret (optional)';
+
+  @override
+  String get webhookUrlError =>
+      'Enter an HTTP or HTTPS server address or a full endpoint ending in /webhooks/standard.';
+
+  @override
+  String get webhookSaved => 'Webhook settings saved';
+
+  @override
+  String get webhookSaveError => 'Could not save. Please try again.';
+
+  @override
+  String get webhookPending => 'Pending events';
+
+  @override
+  String get webhookEarlier =>
+      'Resolve the earlier event for this title first.';
+
+  @override
+  String get webhookNetwork =>
+      'Request failed. Check your connection and server address.';
+
+  @override
+  String get webhookPlatform =>
+      'Unable to identify the title as a movie or a series.';
+
+  @override
+  String get webhookCoordinates =>
+      'Confirm the season and episode before sending.';
+
+  @override
+  String get webhookSeason => 'Season (remembered for this title)';
+
+  @override
+  String get webhookEpisode => 'Episode';
+
+  @override
+  String get webhookPositive => 'Enter a positive integer.';
+
+  @override
+  String get webhookDiscard => 'Discard this pending event?';
+
+  @override
   String get syncSettings => 'Sync';
 
   @override
-  String get syncSettingsDescription => 'WebDAV and Bangumi sync';
+  String get syncSettingsDescription => 'Bangumi, WebDAV, and Webhook sync';
 
   @override
   String get proxySettings => 'Proxy';
@@ -4352,7 +4413,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Startup, window behavior, and display information';
 
   @override
-  String get syncDevicesDescription => 'Watch status and multi-device sync';
+  String get syncDevicesDescription =>
+      'Watch status, multi-device sync, and webhooks';
 
   @override
   String get networkSettings => 'Network settings';

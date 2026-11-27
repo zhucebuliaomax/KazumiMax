@@ -20,6 +20,7 @@ import 'package:kazumi/pages/settings/super_resolution_settings.dart';
 import 'package:kazumi/pages/settings/sync/bangumi_sync_page.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_page.dart';
 import 'package:kazumi/pages/settings/sync/webdav_server_page.dart';
+import 'package:kazumi/pages/settings/sync/webhook_page.dart';
 import 'package:kazumi/pages/settings/sync/webdav_sync_page.dart';
 import 'package:kazumi/pages/settings/theme_settings_page.dart';
 import 'package:kazumi/pages/settings/update_settings.dart';
@@ -38,6 +39,7 @@ final settingsModule = createModule(
           ..route('/sync', child: (context, state) => const SyncSettingsPage())
           ..route('/bangumi/',
               child: (context, state) => const BangumiSyncPage())
+          ..route('/webhook/', child: (context, state) => const WebhookPage())
           ..route('/webdav/',
               child: (context, state) => WebDavSyncPage(
                     danmakuShieldSync: inject<DanmakuShieldSyncService>(),

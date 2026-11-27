@@ -24,6 +24,7 @@ class GStorage {
   static late Box<History> histories;
   static late Box<CollectedBangumiChange> collectChanges;
   static late Box<String> shieldList;
+  static late Box<Map> webhookOutbox;
   static late final Box<dynamic> _setting;
   static late Box<SearchHistory> searchHistory;
   static late Box<DownloadRecord> downloads;
@@ -156,6 +157,7 @@ class GStorage {
     _setting = await _openBoxSafe<dynamic>('setting');
     collectChanges =
         await _openBoxSafe<CollectedBangumiChange>('collectchanges');
+    webhookOutbox = await _openBoxSafe<Map>('webhookOutbox');
     shieldList = await _openBoxSafe<String>('shieldList');
     searchHistory = await _openBoxSafe<SearchHistory>('searchHistory');
     downloads = await _openBoxSafe<DownloadRecord>('downloads');

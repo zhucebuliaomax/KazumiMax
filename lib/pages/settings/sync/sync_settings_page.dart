@@ -6,6 +6,7 @@ import 'package:kazumi/l10n/l10n.dart';
 import 'package:kazumi/bean/widget/state_presentation.dart';
 import 'package:kazumi/pages/settings/sync/sync_settings_widgets.dart';
 import 'package:kazumi/services/storage/storage.dart';
+import 'package:kazumi/services/sync/webhook_service.dart';
 import 'package:kazumi/services/sync/bangumi_sync_service.dart';
 
 enum _SyncStatus {
@@ -57,6 +58,7 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
                 GStorage.getSetting(SettingsKeys.webDavEnableHistory) ||
                     GStorage.getSetting(SettingsKeys.webDavEnableCollect) ||
                     GStorage.getSetting(SettingsKeys.webDavEnableDanmakuShield);
+            final webhook = WebhookConfig.current;
             final colors = Theme.of(context).colorScheme;
             final cards = [
               _SyncServiceCard(
@@ -97,25 +99,44 @@ class _SyncSettingsPageState extends State<SyncSettingsPage> {
                 action: hasServer ? '管理多设备同步' : '设置 WebDAV',
                 onPressed: () => _open('/settings/webdav/'),
               ),
+              _SyncServiceCard(
+                title: 'Webhook',
+                service: 'MediaSync',
+                description: context.l10n.webhookDescription,
+                content: context.l10n.webhookEvents,
+                icon: Icons.webhook_rounded,
+                color: colors.primaryContainer,
+                onColor: colors.onPrimaryContainer,
+                status: webhook.url.isEmpty
+                    ? _SyncStatus.unconfigured
+                    : webhook.enabled
+                        ? _SyncStatus.enabled
+                        : _SyncStatus.disabled,
+                action: context.l10n.webhookSettings,
+                onPressed: () => _open('/settings/webhook/'),
+              ),
             ];
             return SyncPageBody(
               children: [
-                const SyncPageIntro(
+                SyncPageIntro(
                   icon: Icons.sync_rounded,
                   title: '让追番保持同步',
-                  description: 'Bangumi 与 WebDAV 可单独或同时启用',
+                  description: context.l10n.syncServicesIntro,
                 ),
                 LayoutBuilder(
                   builder: (context, constraints) {
                     final largeText =
                         MediaQuery.textScalerOf(context).scale(16) > 22;
                     if (constraints.maxWidth >= 680 && !largeText) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      return Wrap(
+                        spacing: 16,
+                        runSpacing: 16,
                         children: [
-                          Expanded(child: cards[0]),
-                          const SizedBox(width: 16),
-                          Expanded(child: cards[1]),
+                          for (final card in cards)
+                            SizedBox(
+                              width: (constraints.maxWidth - 16) / 2,
+                              child: card,
+                            ),
                         ],
                       );
                     }

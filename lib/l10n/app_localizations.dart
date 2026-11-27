@@ -218,6 +218,114 @@ abstract class AppLocalizations {
   /// **'启动页与展示信息'**
   String get interfaceSettingsDescription;
 
+  /// No description provided for @webhookDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'将媒体事件发送到你的 MediaSync 服务。'**
+  String get webhookDescription;
+
+  /// No description provided for @webhookEvents.
+  ///
+  /// In zh, this message translates to:
+  /// **'追番状态 · 个人评分 · 播放完成'**
+  String get webhookEvents;
+
+  /// No description provided for @webhookSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置 Webhook'**
+  String get webhookSettings;
+
+  /// No description provided for @syncServicesIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'Bangumi、WebDAV 与 Webhook 可独立启用'**
+  String get syncServicesIntro;
+
+  /// No description provided for @webhookEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用 Webhook'**
+  String get webhookEnable;
+
+  /// No description provided for @webhookSecret.
+  ///
+  /// In zh, this message translates to:
+  /// **'Webhook 密钥（可选）'**
+  String get webhookSecret;
+
+  /// No description provided for @webhookUrlError.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入 HTTP 或 HTTPS 服务器地址，或以 /webhooks/standard 结尾的完整端点'**
+  String get webhookUrlError;
+
+  /// No description provided for @webhookSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'Webhook 设置已保存'**
+  String get webhookSaved;
+
+  /// No description provided for @webhookSaveError.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存失败，请重试'**
+  String get webhookSaveError;
+
+  /// No description provided for @webhookPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待发送事件'**
+  String get webhookPending;
+
+  /// No description provided for @webhookEarlier.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先处理这个条目的上一条事件'**
+  String get webhookEarlier;
+
+  /// No description provided for @webhookNetwork.
+  ///
+  /// In zh, this message translates to:
+  /// **'请求失败，请检查网络和服务器地址'**
+  String get webhookNetwork;
+
+  /// No description provided for @webhookPlatform.
+  ///
+  /// In zh, this message translates to:
+  /// **'未能确认条目是电影还是剧集'**
+  String get webhookPlatform;
+
+  /// No description provided for @webhookCoordinates.
+  ///
+  /// In zh, this message translates to:
+  /// **'请确认季号和集号后发送'**
+  String get webhookCoordinates;
+
+  /// No description provided for @webhookSeason.
+  ///
+  /// In zh, this message translates to:
+  /// **'季号（此条目后续使用）'**
+  String get webhookSeason;
+
+  /// No description provided for @webhookEpisode.
+  ///
+  /// In zh, this message translates to:
+  /// **'集号'**
+  String get webhookEpisode;
+
+  /// No description provided for @webhookPositive.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入正整数'**
+  String get webhookPositive;
+
+  /// No description provided for @webhookDiscard.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除此待发送事件？'**
+  String get webhookDiscard;
+
   /// No description provided for @syncSettings.
   ///
   /// In zh, this message translates to:
@@ -227,7 +335,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncSettingsDescription.
   ///
   /// In zh, this message translates to:
-  /// **'WebDAV 与 Bangumi 同步'**
+  /// **'Bangumi、WebDAV 与 Webhook 同步'**
   String get syncSettingsDescription;
 
   /// No description provided for @proxySettings.
@@ -7643,7 +7751,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncDevicesDescription.
   ///
   /// In zh, this message translates to:
-  /// **'追番状态与多设备同步'**
+  /// **'追番、多设备同步与 Webhook'**
   String get syncDevicesDescription;
 
   /// No description provided for @networkSettings.

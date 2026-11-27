@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -70,10 +69,65 @@ class AppLocalizationsZh extends AppLocalizations {
   String get interfaceSettingsDescription => '启动页与展示信息';
 
   @override
+  String get webhookDescription => '将媒体事件发送到你的 MediaSync 服务。';
+
+  @override
+  String get webhookEvents => '追番状态 · 个人评分 · 播放完成';
+
+  @override
+  String get webhookSettings => '设置 Webhook';
+
+  @override
+  String get syncServicesIntro => 'Bangumi、WebDAV 与 Webhook 可独立启用';
+
+  @override
+  String get webhookEnable => '启用 Webhook';
+
+  @override
+  String get webhookSecret => 'Webhook 密钥（可选）';
+
+  @override
+  String get webhookUrlError =>
+      '请输入 HTTP 或 HTTPS 服务器地址，或以 /webhooks/standard 结尾的完整端点';
+
+  @override
+  String get webhookSaved => 'Webhook 设置已保存';
+
+  @override
+  String get webhookSaveError => '保存失败，请重试';
+
+  @override
+  String get webhookPending => '待发送事件';
+
+  @override
+  String get webhookEarlier => '请先处理这个条目的上一条事件';
+
+  @override
+  String get webhookNetwork => '请求失败，请检查网络和服务器地址';
+
+  @override
+  String get webhookPlatform => '未能确认条目是电影还是剧集';
+
+  @override
+  String get webhookCoordinates => '请确认季号和集号后发送';
+
+  @override
+  String get webhookSeason => '季号（此条目后续使用）';
+
+  @override
+  String get webhookEpisode => '集号';
+
+  @override
+  String get webhookPositive => '请输入正整数';
+
+  @override
+  String get webhookDiscard => '移除此待发送事件？';
+
+  @override
   String get syncSettings => '同步设置';
 
   @override
-  String get syncSettingsDescription => 'WebDAV 与 Bangumi 同步';
+  String get syncSettingsDescription => 'Bangumi、WebDAV 与 Webhook 同步';
 
   @override
   String get proxySettings => '代理设置';
@@ -4148,7 +4202,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get interfaceWindowDescription => '启动、窗口行为与展示信息';
 
   @override
-  String get syncDevicesDescription => '追番状态与多设备同步';
+  String get syncDevicesDescription => '追番、多设备同步与 Webhook';
 
   @override
   String get networkSettings => '网络设置';

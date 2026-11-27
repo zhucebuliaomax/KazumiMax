@@ -337,6 +337,11 @@ class SettingsKeys {
     '',
     group: SettingGroup.sync,
   );
+  static const webhook = SettingKey<Map>(
+    'webhook',
+    {},
+    group: SettingGroup.sync,
+  );
   static const webDavURL = SettingKey<String>(
     _SettingBoxKey.webDavURL,
     '',
@@ -645,6 +650,7 @@ class SettingsKeys {
     danmakuShieldSyncDeviceId,
     danmakuShieldSyncState,
     danmakuShieldSyncCorruptState,
+    webhook,
     webDavURL,
     webDavUsername,
     webDavPassword,

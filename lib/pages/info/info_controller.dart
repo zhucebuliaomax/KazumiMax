@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/modules/bangumi/bangumi_interest.dart';
 import 'package:kazumi/modules/bangumi/bangumi_item.dart';
@@ -8,6 +10,7 @@ import 'package:kazumi/modules/search/plugin_search_module.dart';
 import 'package:kazumi/request/apis/bangumi_api.dart';
 import 'package:mobx/mobx.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/sync/webhook_service.dart';
 import 'package:kazumi/modules/comments/comment_item.dart';
 import 'package:kazumi/modules/characters/character_item.dart';
 import 'package:kazumi/modules/staff/staff_item.dart';
@@ -270,14 +273,23 @@ abstract class _InfoController with Store {
 
   Future<bool> rateBangumi(BangumiReview review,
       {required int localType}) async {
+    final reviewedItem = bangumiItem;
+    final previousScore = reviewedItem.interest?.rate ?? 0;
     final updated = await BangumiApi.addOrUpdateBangumiEvaluationBySubjectID(
-      bangumiItem.id,
+      reviewedItem.id,
       localType,
       comment: review.comment,
       rate: review.score,
       tags: review.tags,
     );
     if (!updated) return false;
+    // Bangumi uses zero to clear a rating.
+    if (review.score > 0 && review.score != previousScore) {
+      unawaited(WebhookService.instance.ratingChanged(
+        reviewedItem,
+        review.score,
+      ));
+    }
 
     bangumiItem.interest = BangumiInterest.mergeLocalSubmission(
       previous: bangumiItem.interest,

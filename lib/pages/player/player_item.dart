@@ -15,6 +15,7 @@ import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/sync/webdav.dart';
+import 'package:kazumi/services/sync/webhook_service.dart';
 import 'package:flutter/gestures.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/pages/player/video_details_sheet.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
+import 'package:kazumi/modules/history/history_module.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
@@ -122,6 +124,7 @@ class _PlayerItemState extends State<PlayerItem>
 
   Timer? hideTimer;
   Timer? playerTimer;
+  PlaybackHistoryIdentity? _reportedCompletion;
   Timer? mouseScrollerTimer;
   Timer? _adjustmentHudHideTimer;
   final Set<PlayerPanelHold> _playerPanelHolds = <PlayerPanelHold>{};
@@ -1203,7 +1206,19 @@ class _PlayerItemState extends State<PlayerItem>
       final playingSelection = videoPageController.playbackEpisode;
       final playingRoadData =
           videoPageController.roadList[playingSelection.road];
+      if (!playerController.playback.completed) _reportedCompletion = null;
       if (playerController.playback.completed && !videoPageController.loading) {
+        if (!playerController.playback.resumedNearEnd &&
+            videoPageController.playingEpisode != null &&
+            historyIdentity != null &&
+            historyIdentity.canRecord &&
+            _reportedCompletion != historyIdentity) {
+          _reportedCompletion = historyIdentity;
+          unawaited(WebhookService.instance.completed(
+            historyIdentity.bangumiItem,
+            historyIdentity.episodeTitle,
+          ));
+        }
         if (playerController.playback.resumedNearEnd) {
           // Replay stale near-end resumes instead of advancing to the next episode.
           unawaited(playerController.playback.restartFromBeginning());

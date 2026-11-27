@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
@@ -8,6 +10,7 @@ import 'package:kazumi/modules/collect/collect_type.dart';
 import 'package:kazumi/services/sync/bangumi_sync_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/services/sync/webdav.dart';
+import 'package:kazumi/services/sync/webhook_service.dart';
 import 'package:kazumi/repositories/collect_crud_repository.dart';
 import 'package:mobx/mobx.dart';
 import 'package:kazumi/services/logging/logger.dart';
@@ -66,6 +69,12 @@ abstract class _CollectController with Store {
       type: type,
     );
     loadCollectibles();
+    if (type != currentCollectType) {
+      unawaited(WebhookService.instance.statusChanged(
+        bangumiItem,
+        CollectType.fromValue(type),
+      ));
+    }
   }
 
   @action
