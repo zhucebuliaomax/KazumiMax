@@ -63,7 +63,7 @@ import 'app_localizations_zh.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -86,16 +86,16 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
-    Locale('zh')
+    Locale('zh'),
   ];
 
   /// No description provided for @appTitle.
@@ -7615,6 +7615,114 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在拉取{type}收藏'**
   String fetchingCollection(String type);
+
+  /// No description provided for @timeFirst.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新优先'**
+  String get timeFirst;
+
+  /// No description provided for @closeAppQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭 Kazumi Max？'**
+  String get closeAppQuestion;
+
+  /// No description provided for @rememberMyChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'记住我的选择'**
+  String get rememberMyChoice;
+
+  /// No description provided for @interfaceWindowDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动、窗口行为与展示信息'**
+  String get interfaceWindowDescription;
+
+  /// No description provided for @syncDevicesDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'追番状态与多设备同步'**
+  String get syncDevicesDescription;
+
+  /// No description provided for @networkSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'网络设置'**
+  String get networkSettings;
+
+  /// No description provided for @networkSettingsDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'访问加速与代理'**
+  String get networkSettingsDescription;
+
+  /// No description provided for @updatePreferences.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新设置'**
+  String get updatePreferences;
+
+  /// No description provided for @updatePreferencesDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用与规则更新'**
+  String get updatePreferencesDescription;
+
+  /// No description provided for @imageCacheAndErrors.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片缓存与错误日志'**
+  String get imageCacheAndErrors;
+
+  /// No description provided for @versionAndLicenses.
+  ///
+  /// In zh, this message translates to:
+  /// **'版本与开源信息'**
+  String get versionAndLicenses;
+
+  /// No description provided for @aboutKazumiMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于 Kazumi Max'**
+  String get aboutKazumiMax;
+
+  /// No description provided for @welcomeToKazumiMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'欢迎来到 Kazumi Max'**
+  String get welcomeToKazumiMax;
+
+  /// No description provided for @termsOfUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用约定'**
+  String get termsOfUse;
+
+  /// No description provided for @networkAcceleration.
+  ///
+  /// In zh, this message translates to:
+  /// **'访问加速'**
+  String get networkAcceleration;
+
+  /// No description provided for @getStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始使用'**
+  String get getStarted;
+
+  /// No description provided for @addAnimeSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'添加番剧来源'**
+  String get addAnimeSources;
+
+  /// No description provided for @addAnimeSourcesDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'规则决定从哪些站点搜索和播放番剧，添加至少一条即可开始观看。'**
+  String get addAnimeSourcesDescription;
 }
 
 class _AppLocalizationsDelegate
@@ -7644,8 +7752,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

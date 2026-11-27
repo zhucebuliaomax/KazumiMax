@@ -67,7 +67,12 @@ class NetworkErrorMapper {
           stackTrace: error.stackTrace,
         );
       case DioExceptionType.unknown:
-        final connection = await _connectionLabel();
+        var connection = '';
+        try {
+          connection = await _connectionLabel().timeout(
+            const Duration(seconds: 1),
+          );
+        } catch (_) {}
         return NetworkException(
           type: NetworkExceptionType.unknown,
           message: currentL10n.networkException(connection).trimLeft(),

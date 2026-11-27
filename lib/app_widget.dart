@@ -7,8 +7,12 @@ import 'package:flutter_displaymode/flutter_displaymode.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/network/metered_network_service.dart';
+import 'package:kazumi/services/platform/app_exit.dart';
+import 'package:kazumi/services/platform/tray_service.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/dialog/exit_confirmation_dialog.dart';
 import 'package:kazumi/bean/settings/theme_provider.dart';
 import 'package:kazumi/bean/settings/locale_provider.dart';
 import 'package:kazumi/l10n/app_localizations.dart';
@@ -28,7 +32,7 @@ class AppWidget extends StatefulWidget {
 class _AppWidgetState extends State<AppWidget>
     with TrayListener, WidgetsBindingObserver, WindowListener {
   final TrayManager trayManager = TrayManager.instance;
-  bool showingExitDialog = false;
+  bool _isHandlingWindowClose = false;
   bool _didApplyStoredThemeSettings = false;
   Brightness? _lastTitleBarBrightness;
   Locale? _lastTrayLocale;
@@ -45,10 +49,9 @@ class _AppWidgetState extends State<AppWidget>
   Future<void> _initializePlatformIntegrations() async {
     if (isDesktop()) {
       await windowManager.setPreventClose(true);
-      final preference = GStorage.getSetting(SettingsKeys.localePreference);
-      final locale = effectiveAppLocale(preference);
+      final locale = effectiveAppLocale(GStorage.getSetting(SettingsKeys.localePreference));
       _lastTrayLocale = locale;
-      await _handleTray(locale);
+      await TrayService.initialize(locale);
     }
     await _configurePreferredDisplayMode();
   }
@@ -187,86 +190,51 @@ class _AppWidgetState extends State<AppWidget>
       case 'show_window':
         windowManager.show();
       case 'exit':
-        exit(0);
+        AppExit.quit();
     }
   }
 
-  /// 处理窗口关闭事件，
-  /// 需要使用 `windowManager.close()` 来触发，`exit(0)` 会直接退出程序
+  // windowManager.close() triggers this handler; exit() bypasses confirmation.
   @override
-  void onWindowClose() {
-    final exitBehavior = GStorage.getSetting(SettingsKeys.exitBehavior);
+  Future<void> onWindowClose() async {
+    if (_isHandlingWindowClose || !mounted) return;
+    _isHandlingWindowClose = true;
+    try {
+      var action = switch (GStorage.getSetting(SettingsKeys.exitBehavior)) {
+        0 => ExitDialogAction.exit,
+        1 => ExitDialogAction.minimizeToTray,
+        _ => null,
+      };
+      if (action == null) {
+        final result = await KazumiDialog.show<ExitDialogResult>(
+          builder: (_) => const ExitConfirmationDialog(),
+        );
+        if (result == null || !mounted) return;
 
-    switch (exitBehavior) {
-      case 0:
-        exit(0);
-      case 1:
-        KazumiDialog.dismiss();
-        windowManager.hide();
-        break;
-      default:
-        if (showingExitDialog) return;
-        showingExitDialog = true;
-        KazumiDialog.show(onDismiss: () {
-          showingExitDialog = false;
-        }, builder: (context) {
-          bool saveExitBehavior = false; // 下次不再询问？
-
-          return AlertDialog(
-            title: Text(context.l10n.exitConfirmation),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(context.l10n.exitQuestion),
-                const SizedBox(height: 24),
-                StatefulBuilder(builder: (context, setState) {
-                  onChanged(value) {
-                    saveExitBehavior = value ?? false;
-                    setState(() {});
-                  }
-
-                  return Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    children: [
-                      Checkbox(value: saveExitBehavior, onChanged: onChanged),
-                      Text(context.l10n.doNotAskAgain),
-                    ],
-                  );
-                }),
-              ],
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () async {
-                    if (saveExitBehavior) {
-                      await GStorage.putSetting(SettingsKeys.exitBehavior, 0);
-                    }
-                    exit(0);
-                  },
-                  child: Text(context.l10n.exitApp)),
-              TextButton(
-                  onPressed: () async {
-                    if (saveExitBehavior) {
-                      await GStorage.putSetting(SettingsKeys.exitBehavior, 1);
-                    }
-                    KazumiDialog.dismiss();
-                    windowManager.hide();
-                  },
-                  child: Text(context.l10n.minimizeToTray)),
-              TextButton(
-                  onPressed: KazumiDialog.dismiss,
-                  child: Text(context.l10n.cancel)),
-            ],
+        action = result.action;
+        if (result.rememberChoice) {
+          await GStorage.putSetting(
+            SettingsKeys.exitBehavior,
+            switch (action) {
+              ExitDialogAction.exit => 0,
+              ExitDialogAction.minimizeToTray => 1,
+            },
           );
-        });
+        }
+      }
+
+      if (!mounted) return;
+      switch (action) {
+        case ExitDialogAction.exit:
+          await AppExit.quit();
+        case ExitDialogAction.minimizeToTray:
+          await windowManager.hide();
+      }
+    } finally {
+      _isHandlingWindowClose = false;
     }
   }
 
-  /// 处理前后台变更
-  /// windows/linux 在程序后台或失去焦点时只会触发 inactive 不会触发 paused
-  /// android/ios/macos 在程序后台时会先触发 inactive 再触发 paused, 回到前台时会先触发 inactive 再触发 resumed
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
     super.didChangeAppLifecycleState(state);
@@ -276,6 +244,7 @@ class _AppWidgetState extends State<AppWidget>
     } else if (state == AppLifecycleState.resumed) {
       KazumiLogger()
           .i("AppLifecycleState.resumed: Application moved to foreground");
+      await MeteredNetworkService.refresh();
     } else if (state == AppLifecycleState.inactive) {
       KazumiLogger().i("AppLifecycleState.inactive: Application is inactive");
     }
@@ -291,29 +260,6 @@ class _AppWidgetState extends State<AppWidget>
     _syncWindowsTitleBarBrightness(themeProvider);
   }
 
-  Future<void> _handleTray(Locale locale) async {
-    final l10n = lookupAppLocalizations(locale);
-    if (Platform.isWindows) {
-      await trayManager.setIcon('assets/images/logo/logo_lanczos.ico');
-    } else if (Platform.environment.containsKey('FLATPAK_ID') ||
-        Platform.environment.containsKey('SNAP')) {
-      await trayManager.setIcon('app.kazumimax');
-    } else {
-      await trayManager.setIcon('assets/images/logo/logo_rounded.png');
-    }
-
-    if (!Platform.isLinux) {
-      await trayManager.setToolTip('Kazumi Max');
-    }
-
-    Menu trayMenu = Menu(items: [
-      MenuItem(key: 'show_window', label: l10n.showWindow),
-      MenuItem.separator(),
-      MenuItem(key: 'exit', label: l10n.exitApp)
-    ]);
-    await trayManager.setContextMenu(trayMenu);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ThemeProvider themeProvider = context.watch<ThemeProvider>();
@@ -321,7 +267,7 @@ class _AppWidgetState extends State<AppWidget>
     if (isDesktop() && _lastTrayLocale != localeProvider.effectiveLocale) {
       _lastTrayLocale = localeProvider.effectiveLocale;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _handleTray(localeProvider.effectiveLocale);
+        if (mounted) TrayService.updateMenu(localeProvider.effectiveLocale);
       });
     }
     bool oledEnhance = GStorage.getSetting(SettingsKeys.oledEnhance);

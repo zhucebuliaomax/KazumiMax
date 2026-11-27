@@ -1,0 +1,47 @@
+import 'dart:io';
+
+import 'package:flutter/widgets.dart' show Locale;
+import 'package:kazumi/l10n/app_localizations.dart';
+import 'package:tray_manager/tray_manager.dart';
+
+class TrayService {
+  TrayService._();
+
+  static bool _iconSet = false;
+
+  static Future<void> initialize(Locale locale) async {
+    if (Platform.isWindows) {
+      await trayManager.setIcon('assets/images/logo/logo_lanczos.ico');
+    } else if (Platform.environment.containsKey('FLATPAK_ID') ||
+        Platform.environment.containsKey('SNAP')) {
+      await trayManager.setIcon('app.kazumimax');
+    } else {
+      await trayManager.setIcon('assets/images/logo/logo_rounded.png');
+    }
+    _iconSet = true;
+
+    if (!Platform.isLinux) {
+      await trayManager.setToolTip('Kazumi Max');
+    }
+
+    await updateMenu(locale);
+  }
+
+  static Future<void> updateMenu(Locale locale) async {
+    final l10n = lookupAppLocalizations(locale);
+    final trayMenu = Menu(items: [
+      MenuItem(key: 'show_window', label: l10n.showWindow),
+      MenuItem.separator(),
+      MenuItem(key: 'exit', label: l10n.exitApp)
+    ]);
+    await trayManager.setContextMenu(trayMenu);
+  }
+
+  /// Must run before exit(): the plugin only drops the Windows icon on
+  /// WM_DESTROY, and its destroy assumes an icon was set.
+  static Future<void> dispose() async {
+    if (!_iconSet) return;
+    _iconSet = false;
+    await trayManager.destroy();
+  }
+}

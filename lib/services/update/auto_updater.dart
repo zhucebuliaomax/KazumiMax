@@ -3,32 +3,39 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
+import 'package:kazumi/bean/dialog/update_available_dialog.dart';
 import 'package:kazumi/request/clients/download_http_client.dart';
 import 'package:kazumi/request/config/api_endpoints.dart';
 import 'package:kazumi/services/logging/logger.dart';
+import 'package:kazumi/services/platform/app_exit.dart';
+import 'package:kazumi/services/update/update_download_source.dart';
+import 'package:kazumi/services/update/update_downloader.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:kazumi/utils/device.dart';
-import 'package:kazumi/utils/date_time.dart';
-import 'package:kazumi/utils/crypto.dart';
 import 'package:kazumi/utils/version.dart';
 import 'package:kazumi/l10n/l10n.dart';
 
-/// 安装类型枚举
 enum InstallationType {
-  windowsMsix, // Kazumi_windows_1.7.5.msix
-  windowsPortable, // Kazumi_windows_1.7.5.zip
-  linuxDeb, // Kazumi_linux_1.7.5_amd64.deb
-  linuxTar, // Kazumi_linux_1.7.5_amd64.tar.gz
-  macosDmg, // Kazumi_macos_1.7.5.dmg
-  androidApk, // Kazumi_android_1.7.5.apk
-  ios, // iOS App
-  unknown,
+  windowsMsix('MSIX'),
+  windowsPortable('ZIP'),
+  linuxDeb('DEB'),
+  linuxTar('TAR'),
+  macosDmg('DMG'),
+  androidApk('APK'),
+  ios('IPA'),
+  unknown('未知类型');
+
+  const InstallationType(this.label);
+
+  final String label;
+
+  /// Types without a matching asset are updated from the release page.
+  bool get downloadsInApp => getUpdateFilePatterns(this).isNotEmpty;
 }
 
-/// 更新信息类
 class UpdateInfo {
   final String version;
   final String description;
@@ -49,8 +56,6 @@ class UpdateInfo {
     this.availableInstallationTypes = const [],
     this.assets = const [],
   });
-
-  /// 获取默认的安装类型（第一个可用类型）
   InstallationType get recommendedInstallationType {
     if (availableInstallationTypes.isNotEmpty) {
       return availableInstallationTypes.first;
@@ -74,20 +79,9 @@ Map<String, dynamic>? getUpdateAssetForType(
   }
 }
 
-String getUpdateDownloadUrlFromAsset(Map<String, dynamic>? asset) {
-  if (asset == null) {
-    return '';
-  }
-  final mirrorUrl = asset['mirror_download_url'] as String? ?? '';
-  if (mirrorUrl.isNotEmpty) {
-    return mirrorUrl;
-  }
-  return asset['browser_download_url'] as String? ?? '';
-}
-
 String getUpdateFileHashFromAsset(Map<String, dynamic> asset) {
   final digest = asset['digest'] as String? ?? '';
-  if (digest.isNotEmpty && digest.startsWith('sha256:')) {
+  if (digest.startsWith('sha256:')) {
     return digest.substring(7);
   }
   return '';
@@ -120,41 +114,19 @@ class AutoUpdater {
 
   final DownloadHttpClient _downloadClient = DownloadHttpClient.instance;
 
-  /// 检测所有可能的安装类型
-  Future<List<InstallationType>> _detectAvailableInstallationTypes() async {
-    List<InstallationType> availableTypes = [];
-
-    try {
-      if (Platform.isWindows) {
-        // Windows 平台支持 MSIX 和 ZIP 便携版
-        availableTypes.add(InstallationType.windowsMsix);
-        availableTypes.add(InstallationType.windowsPortable);
-      } else if (Platform.isLinux) {
-        // Linux 平台支持 DEB 和 TAR.GZ
-        availableTypes.add(InstallationType.linuxDeb);
-        availableTypes.add(InstallationType.linuxTar);
-      } else if (Platform.isMacOS) {
-        // macOS 平台支持 DMG
-        availableTypes.add(InstallationType.macosDmg);
-      } else if (Platform.isIOS) {
-        // iOS 平台通过 Github
-        availableTypes.add(InstallationType.ios);
-      } else if (Platform.isAndroid) {
-        // Android 平台支持 APK
-        availableTypes.add(InstallationType.androidApk);
-      }
-    } catch (e) {
-      KazumiLogger().w('Update: detect installation types failed', error: e);
+  List<InstallationType> _detectAvailableInstallationTypes() {
+    if (Platform.isWindows) {
+      return [InstallationType.windowsMsix, InstallationType.windowsPortable];
     }
-
-    if (availableTypes.isEmpty) {
-      availableTypes.add(InstallationType.unknown);
+    if (Platform.isLinux) {
+      return [InstallationType.linuxDeb, InstallationType.linuxTar];
     }
-
-    return availableTypes;
+    if (Platform.isMacOS) return [InstallationType.macosDmg];
+    if (Platform.isIOS) return [InstallationType.ios];
+    if (Platform.isAndroid) return [InstallationType.androidApk];
+    return [InstallationType.unknown];
   }
 
-  /// 检查是否有新版本可用
   Future<UpdateInfo?> checkForUpdates() async {
     try {
       final data = await _latestRelease();
@@ -167,17 +139,15 @@ class AutoUpdater {
       final currentVersion = ApiEndpoints.version;
 
       if (needUpdate(currentVersion, remoteVersion)) {
-        final availableTypes = await _detectAvailableInstallationTypes();
+        final availableTypes = _detectAvailableInstallationTypes();
 
         return UpdateInfo(
           version: remoteVersion,
           description: data['body'] ?? currentL10n.newVersionAvailable,
           downloadUrl: '',
-          // 将在用户选择安装类型后填充
           releaseNotes: data['html_url'] ?? '',
           publishedAt: data['published_at'] ?? '',
           installationType: availableTypes.first,
-          // 保持兼容性
           availableInstallationTypes: availableTypes,
           assets: data['assets'] ?? [],
         );
@@ -199,7 +169,6 @@ class AutoUpdater {
     return Map<String, dynamic>.from(data);
   }
 
-  /// 自动检查更新（仅在启用自动更新时）
   Future<void> autoCheckForUpdates() async {
     final autoUpdate = GStorage.getSetting(SettingsKeys.autoUpdate);
     if (!autoUpdate) return;
@@ -210,12 +179,10 @@ class AutoUpdater {
         _showUpdateDialog(updateInfo, isAutoCheck: true);
       }
     } catch (e) {
-      // 自动检查失败时不显示错误
       KazumiLogger().w('Update: auto check for updates failed', error: e);
     }
   }
 
-  /// 手动检查更新
   Future<void> manualCheckForUpdates() async {
     try {
       final updateInfo = await checkForUpdates();
@@ -229,181 +196,30 @@ class AutoUpdater {
     }
   }
 
-  /// 显示更新对话框
-  void _showUpdateDialog(UpdateInfo updateInfo, {bool isAutoCheck = false}) {
-    KazumiDialog.show(
-      builder: (context) {
-        return AlertDialog(
-          title: Text(currentL10n.newVersion(updateInfo.version)),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(updateInfo.description),
-                if (updateInfo.publishedAt.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    currentL10n.releaseDate(formatDate(updateInfo.publishedAt)),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-                const SizedBox(height: 8),
-                if (!Platform.isLinux && !Platform.isIOS) ...[
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color:
-                          Theme.of(context).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          currentL10n.selectInstallationType,
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        const SizedBox(height: 8),
-                        ...updateInfo.availableInstallationTypes.map((type) {
-                          return Container(
-                            margin: const EdgeInsets.symmetric(vertical: 2),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(4),
-                                onTap: () {
-                                  KazumiDialog.dismiss();
-                                  _downloadUpdateWithType(updateInfo, type);
-                                },
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .outline
-                                          .withValues(alpha: 0.3),
-                                    ),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.download,
-                                        size: 16,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          _getInstallationTypeDescription(type),
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .bodySmall,
-                                        ),
-                                      ),
-                                      Icon(
-                                        Icons.arrow_forward_ios,
-                                        size: 12,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .outline,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            if (isAutoCheck)
-              TextButton(
-                onPressed: () {
-                  GStorage.putSetting(SettingsKeys.autoUpdate, false);
-                  KazumiDialog.dismiss();
-                  KazumiDialog.showToast(
-                      message: currentL10n.autoUpdateDisabled);
-                },
-                child: Text(
-                  currentL10n.disableAutoUpdate,
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.outline),
-                ),
-              ),
-            TextButton(
-              onPressed: () => KazumiDialog.dismiss(),
-              child: Text(
-                currentL10n.remindMeLater,
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
-              ),
-            ),
-            if (updateInfo.releaseNotes.isNotEmpty)
-              TextButton(
-                onPressed: () {
-                  launchUrl(Uri.parse(updateInfo.releaseNotes),
-                      mode: LaunchMode.externalApplication);
-                },
-                child: Text(currentL10n.viewDetails),
-              ),
-            TextButton(
-              onPressed: () {
-                KazumiDialog.dismiss();
-                // 直接使用第一个可用的安装类型
-                if (updateInfo.availableInstallationTypes.isNotEmpty) {
-                  _downloadUpdateWithType(
-                      updateInfo, updateInfo.availableInstallationTypes.first);
-                }
-              },
-              child: Text(currentL10n.updateNow),
-            ),
-          ],
-        );
-      },
+  Future<void> _showUpdateDialog(UpdateInfo updateInfo,
+      {bool isAutoCheck = false}) async {
+    var disableAutoUpdate = false;
+    final choice = await KazumiDialog.show<UpdateDialogChoice>(
+      builder: (context) => UpdateAvailableDialog(
+        updateInfo: updateInfo,
+        onDisableAutoUpdateChanged:
+            isAutoCheck ? (value) => disableAutoUpdate = value : null,
+      ),
     );
-  }
-
-  /// 获取安装类型的描述
-  String _getInstallationTypeDescription(InstallationType type) {
-    switch (type) {
-      case InstallationType.windowsMsix:
-        return currentL10n.windowsMsixPackage;
-      case InstallationType.windowsPortable:
-        return currentL10n.windowsPortableZip;
-      case InstallationType.linuxDeb:
-        return currentL10n.linuxDebPackage;
-      case InstallationType.linuxTar:
-        return currentL10n.linuxTarPackage;
-      case InstallationType.macosDmg:
-        return currentL10n.macosDmgImage;
-      case InstallationType.androidApk:
-        return 'Android APK';
-      case InstallationType.ios:
-        return 'iOS ipa';
-      case InstallationType.unknown:
-        return currentL10n.unknownInstallationType;
+    if (disableAutoUpdate) {
+      GStorage.putSetting(SettingsKeys.autoUpdate, false);
+      KazumiDialog.showToast(message: currentL10n.autoUpdateDisabled);
+    }
+    if (choice != null) {
+      _downloadUpdateWithType(updateInfo, choice.type, choice.source);
     }
   }
 
-  /// 根据选择的类型下载更新
   Future<void> _downloadUpdateWithType(
-      UpdateInfo updateInfo, InstallationType selectedType) async {
+      UpdateInfo updateInfo, InstallationType selectedType,
+      UpdateDownloadSource source) async {
     try {
-      // iOS 和 Linux 直接跳转到 Release 页面
-      if (selectedType == InstallationType.ios ||
-          selectedType == InstallationType.linuxDeb ||
-          selectedType == InstallationType.linuxTar) {
+      if (!selectedType.downloadsInApp) {
         String releaseUrl = updateInfo.releaseNotes;
         if (releaseUrl.isEmpty) {
           releaseUrl = ApiEndpoints.latestApp;
@@ -413,19 +229,13 @@ class AutoUpdater {
       }
 
       final asset = getUpdateAssetForType(updateInfo.assets, selectedType);
-      final downloadUrl = getUpdateDownloadUrlFromAsset(asset);
+      final downloadUrl = getUpdateDownloadUrlFromAsset(asset, source);
       if (asset == null || downloadUrl.isEmpty) {
-        KazumiDialog.showToast(
-          message: currentL10n.noDownloadLinkForType(
-            _getInstallationTypeDescription(selectedType),
-          ),
-        );
+        KazumiDialog.showToast(message: currentL10n.noDownloadLinkForType(selectedType.label));
         return;
       }
 
       final expectedHash = getUpdateFileHashFromAsset(asset);
-
-      // 创建一个临时的 UpdateInfo 对象用于下载
       final downloadInfo = UpdateInfo(
         version: updateInfo.version,
         description: updateInfo.description,
@@ -445,122 +255,76 @@ class AutoUpdater {
     }
   }
 
-  /// 下载更新
   Future<void> _downloadUpdate(
       UpdateInfo updateInfo, String expectedHash) async {
-    if (updateInfo.downloadUrl.isEmpty) {
-      KazumiDialog.showToast(message: currentL10n.noSuitableDownloadLink);
-      return;
-    }
-
-    // 显示下载进度对话框
-    KazumiDialog.show(
-      clickMaskDismiss: false,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(currentL10n.downloadingUpdate),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ValueListenableBuilder<double>(
-                valueListenable: _downloadProgress,
-                builder: (context, value, child) {
-                  return Column(
-                    children: [
-                      LinearProgressIndicator(value: value),
-                      const SizedBox(height: 8),
-                      Text('${(value * 100).toStringAsFixed(1)}%'),
-                    ],
-                  );
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                _cancelDownload();
-                KazumiDialog.dismiss();
-              },
-              child: Text(currentL10n.cancel),
-            ),
-          ],
-        );
-      },
-    );
-
-    try {
-      final downloadPath = await _downloadFile(
-          updateInfo.downloadUrl, updateInfo.version, expectedHash);
-
-      // 不自动关闭对话框，而是显示下载完成状态
-      _showDownloadCompleteDialog(downloadPath, updateInfo);
-    } catch (e) {
-      KazumiDialog.dismiss();
-
-      // 显示详细的错误信息
-      String errorMessage = currentL10n.downloadFailed;
-      if (e.toString().contains('Permission denied') ||
-          e.toString().contains('Operation not permitted')) {
-        errorMessage = currentL10n.insufficientPermissionTemporaryDirectory;
-      } else if (e.toString().contains('No space left')) {
-        errorMessage = currentL10n.insufficientDiskSpace;
-      } else if (e.toString().contains('Network')) {
-        errorMessage = currentL10n.networkConnectionError;
-      } else if (e.toString().contains('File integrity verification failed')) {
-        errorMessage = currentL10n.fileIntegrityVerificationFailed;
-      }
-
-      KazumiDialog.show(
+    if (_downloadDialogs.isRunning) return;
+    await _downloadDialogs.run((task) async {
+      _downloadProgress.value = 0;
+      final cancelToken = CancelToken();
+      final downloadPath = await task.loading(
+        action: () => _downloadFile(updateInfo.downloadUrl, updateInfo.version,
+            expectedHash, cancelToken),
+        onCancel: cancelToken.cancel,
         builder: (context) {
           return AlertDialog(
-            title: Text(currentL10n.downloadFailed),
+            title: Text(currentL10n.downloadingUpdate),
             content: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(errorMessage),
-                const SizedBox(height: 8),
-                Text(
-                  currentL10n.errorDetails(e.toString()),
-                  style: Theme.of(context).textTheme.bodySmall,
+                ValueListenableBuilder<double>(
+                  valueListenable: _downloadProgress,
+                  builder: (context, value, child) {
+                    return Column(
+                      children: [
+                        LinearProgressIndicator(value: value),
+                        const SizedBox(height: 8),
+                        Text('${(value * 100).toStringAsFixed(1)}%'),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
             actions: [
               TextButton(
-                onPressed: () => KazumiDialog.dismiss(),
-                child: Text(currentL10n.confirm),
-              ),
-              TextButton(
-                onPressed: () {
-                  KazumiDialog.dismiss();
-                  // 重新尝试下载
-                  _downloadUpdate(updateInfo, expectedHash);
-                },
-                child: Text(currentL10n.retry),
+                onPressed: () => KazumiDialog.dismiss(context: context),
+                child: Text(currentL10n.cancel),
               ),
             ],
           );
         },
       );
 
-      KazumiLogger().e('Update: download update failed', error: e);
-    }
+      _showDownloadCompleteDialog(downloadPath, updateInfo);
+    }, onError: (e, stackTrace) {
+      final errorMessage = getUpdateDownloadErrorMessage(e);
+
+      KazumiDialog.show(
+        builder: (context) {
+          return AlertDialog(
+            title: Text(currentL10n.downloadFailed),
+            content: Text(errorMessage),
+            actions: [
+              TextButton(
+                onPressed: () => KazumiDialog.dismiss(context: context),
+                child: Text(currentL10n.confirm),
+              ),
+            ],
+          );
+        },
+      );
+
+      KazumiLogger().e(
+          'Update: download failed | source=${updateInfo.downloadUrl} | '
+          '${describeUpdateDownloadError(e, stackTrace)}',
+          error: e);
+    });
   }
 
   final ValueNotifier<double> _downloadProgress = ValueNotifier(0.0);
-  CancelToken? _cancelToken;
+  final _downloadDialogs = KazumiDialogController();
 
-  void _cancelDownload() {
-    _cancelToken?.cancel();
-  }
-
-  /// 显示下载完成对话框
   void _showDownloadCompleteDialog(String filePath, UpdateInfo updateInfo) {
-    // 替换当前的下载进度对话框内容
-    KazumiDialog.dismiss();
-
     KazumiDialog.show(
       builder: (context) {
         return AlertDialog(
@@ -628,7 +392,7 @@ class AutoUpdater {
             if (isDesktop())
               TextButton(
                 onPressed: () {
-                  // 在文件管理器中显示文件
+                  KazumiDialog.dismiss(context: context);
                   _revealInFileManager(filePath);
                 },
                 child: Text(currentL10n.openFolder),
@@ -647,76 +411,23 @@ class AutoUpdater {
     );
   }
 
-  /// 下载文件
-  Future<String> _downloadFile(
-      String url, String version, String expectedHash) async {
-    final fileName = _getFileNameFromUrl(url, version);
-
-    // 统一使用临时目录
+  Future<String> _downloadFile(String url, String version, String expectedHash,
+      CancelToken cancelToken) async {
     final tempDir = await getTemporaryDirectory();
-    final filePath = '${tempDir.path}/$fileName';
-    final file = File(filePath);
-
-    // 检查文件是否已存在
-    if (await file.exists()) {
-      try {
-        //使用哈希验证文件完整性
-        final localHash = await calculateFileHash(file);
-        if (localHash == expectedHash) {
-          // 文件已存在且哈希匹配，直接返回
-          KazumiLogger().i(
-              'Update: file already exists and hash verified, skipping download: $filePath');
-          _downloadProgress.value = 1.0;
-          return filePath;
-        } else {
-          // 文件存在但哈希不匹配，删除后重新下载
-          KazumiLogger().i(
-              'Update: file hash mismatch detected (local: $localHash, expected: $expectedHash), deleting and re-downloading');
-          await file.delete();
-        }
-      } catch (e) {
-        // 验证过程中出错，删除文件重新下载
-        KazumiLogger().w(
-            'Update: file verification failed, deleting and re-downloading',
-            error: e);
-        if (await file.exists()) {
-          await file.delete();
-        }
-      }
-    }
-
-    _cancelToken = CancelToken();
-
-    await _downloadClient.download(
-      url,
-      filePath,
-      cancelToken: _cancelToken,
+    return downloadUpdateFile(
+      url: url,
+      filePath: '${tempDir.path}/${_getFileNameFromUrl(url, version)}',
+      expectedHash: expectedHash,
+      cancelToken: cancelToken,
       onReceiveProgress: (received, total) {
-        if (total > 0) {
-          _downloadProgress.value = received / total;
-        }
+        _downloadProgress.value = total > 0 ? received / total : 0;
       },
     );
-
-    // 下载完成后验证文件哈希
-    final downloadedHash = await calculateFileHash(file);
-    if (downloadedHash != expectedHash) {
-      // 哈希不匹配，删除文件并抛出异常
-      await file.delete();
-      throw Exception(
-        'File integrity verification failed: expected $expectedHash, actual $downloadedHash',
-      );
-    }
-    KazumiLogger().i('Update: file downloaded and hash verified: $filePath');
-
-    return filePath;
   }
 
-  /// 安装更新
   void _installUpdate(
       String filePath, InstallationType installationType) async {
     try {
-      // 显示准备退出的提示
       KazumiDialog.showToast(message: currentL10n.preparingInstallAppWillExit);
 
       await Future.delayed(const Duration(seconds: 2));
@@ -733,11 +444,11 @@ class AutoUpdater {
           await Process.start('explorer.exe', [filePath], runInShell: true);
         }
         await Future.delayed(const Duration(seconds: 1));
-        exit(0);
+        await AppExit.quit();
       } else if (Platform.isMacOS) {
         if (filePath.endsWith('.dmg')) {
           await Process.start('open', [filePath]);
-          exit(0);
+          await AppExit.quit();
         }
       } else if (Platform.isAndroid) {
         final result = await OpenFilex.open(filePath);
@@ -756,14 +467,10 @@ class AutoUpdater {
     }
   }
 
-  /// 在文件管理器中显示文件
   void _revealInFileManager(String filePath) async {
     try {
       final type = await FileSystemEntity.type(filePath);
       String targetDirOrFile;
-
-      // 如果传入的本来就是目录则打开这个目录
-      // 如果是文件则打开包含它的目录
       if (type == FileSystemEntityType.notFound) {
         KazumiDialog.showToast(message: currentL10n.fileOrDirectoryNotFound);
         return;
@@ -789,7 +496,6 @@ class AutoUpdater {
           await Process.start('open', [targetDirOrFile]);
         }
       } else if (Platform.isLinux) {
-        // 尝试打开包含文件的文件夹
         await Process.start('xdg-open', [targetDirOrFile]);
       } else {
         KazumiDialog.showToast(
@@ -798,15 +504,9 @@ class AutoUpdater {
     } catch (e) {
       KazumiDialog.showToast(message: currentL10n.cannotOpenFileManager);
       KazumiLogger().w('Update: reveal in file manager failed', error: e);
-    } finally {
-      try {
-        // 确保对话框被关闭
-        KazumiDialog.dismiss();
-      } catch (_) {}
     }
   }
 
-  /// 从URL获取文件名
   String _getFileNameFromUrl(String url, String version) {
     final uri = Uri.parse(url);
     final fileName = uri.pathSegments.last;
@@ -814,8 +514,6 @@ class AutoUpdater {
     if (fileName.isNotEmpty) {
       return fileName;
     }
-
-    // 回退方案
     String extension = '';
     if (Platform.isWindows) {
       extension = '.msix';

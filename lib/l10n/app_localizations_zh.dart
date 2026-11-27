@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4133,4 +4134,58 @@ class AppLocalizationsZh extends AppLocalizations {
   String fetchingCollection(String type) {
     return '正在拉取$type收藏';
   }
+
+  @override
+  String get timeFirst => '最新优先';
+
+  @override
+  String get closeAppQuestion => '关闭 Kazumi Max？';
+
+  @override
+  String get rememberMyChoice => '记住我的选择';
+
+  @override
+  String get interfaceWindowDescription => '启动、窗口行为与展示信息';
+
+  @override
+  String get syncDevicesDescription => '追番状态与多设备同步';
+
+  @override
+  String get networkSettings => '网络设置';
+
+  @override
+  String get networkSettingsDescription => '访问加速与代理';
+
+  @override
+  String get updatePreferences => '更新设置';
+
+  @override
+  String get updatePreferencesDescription => '应用与规则更新';
+
+  @override
+  String get imageCacheAndErrors => '图片缓存与错误日志';
+
+  @override
+  String get versionAndLicenses => '版本与开源信息';
+
+  @override
+  String get aboutKazumiMax => '关于 Kazumi Max';
+
+  @override
+  String get welcomeToKazumiMax => '欢迎来到 Kazumi Max';
+
+  @override
+  String get termsOfUse => '使用约定';
+
+  @override
+  String get networkAcceleration => '访问加速';
+
+  @override
+  String get getStarted => '开始使用';
+
+  @override
+  String get addAnimeSources => '添加番剧来源';
+
+  @override
+  String get addAnimeSourcesDescription => '规则决定从哪些站点搜索和播放番剧，添加至少一条即可开始观看。';
 }

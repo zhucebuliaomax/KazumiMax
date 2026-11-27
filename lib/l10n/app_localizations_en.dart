@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -4336,4 +4337,60 @@ class AppLocalizationsEn extends AppLocalizations {
   String fetchingCollection(String type) {
     return 'Fetching $type collection';
   }
+
+  @override
+  String get timeFirst => 'Most recent first';
+
+  @override
+  String get closeAppQuestion => 'Close Kazumi Max?';
+
+  @override
+  String get rememberMyChoice => 'Remember my choice';
+
+  @override
+  String get interfaceWindowDescription =>
+      'Startup, window behavior, and display information';
+
+  @override
+  String get syncDevicesDescription => 'Watch status and multi-device sync';
+
+  @override
+  String get networkSettings => 'Network settings';
+
+  @override
+  String get networkSettingsDescription => 'Connection acceleration and proxy';
+
+  @override
+  String get updatePreferences => 'Update settings';
+
+  @override
+  String get updatePreferencesDescription => 'App and rule updates';
+
+  @override
+  String get imageCacheAndErrors => 'Image cache and error logs';
+
+  @override
+  String get versionAndLicenses => 'Version and open-source information';
+
+  @override
+  String get aboutKazumiMax => 'About Kazumi Max';
+
+  @override
+  String get welcomeToKazumiMax => 'Welcome to Kazumi Max';
+
+  @override
+  String get termsOfUse => 'Terms of use';
+
+  @override
+  String get networkAcceleration => 'Connection acceleration';
+
+  @override
+  String get getStarted => 'Get started';
+
+  @override
+  String get addAnimeSources => 'Add anime sources';
+
+  @override
+  String get addAnimeSourcesDescription =>
+      'Rules specify which sites to search and play anime from. Add at least one rule to start watching.';
 }

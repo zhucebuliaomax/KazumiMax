@@ -1,99 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:kazumi/pages/my/my_controller.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:kazumi/bean/appbar/sys_app_bar.dart';
-import 'package:kazumi/l10n/l10n.dart';
 
-class DanmakuShieldSettings extends StatefulWidget {
+import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/pages/my/my_controller.dart';
+import 'package:kazumi/pages/settings/danmaku/danmaku_shield_editor.dart';
+
+class DanmakuShieldSettings extends StatelessWidget {
   const DanmakuShieldSettings({super.key});
 
   @override
-  State<DanmakuShieldSettings> createState() => _DanmakuShieldSettingsState();
-}
-
-class _DanmakuShieldSettingsState extends State<DanmakuShieldSettings> {
-  final MyController myController = inject<MyController>();
-  final TextEditingController textEditingController = TextEditingController();
-
-  @override
-  void dispose() {
-    textEditingController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: SysAppBar(
-        title: Text(context.l10n.danmakuBlocking),
-      ),
-      body: ListView(
-        padding: EdgeInsets.all(12),
-        children: [
-          TextField(
-            controller: textEditingController,
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              hintText: context.l10n.blockingRuleHint,
-              suffixIcon: TextButton.icon(
-                onPressed: () {
-                  myController.addShieldList(
-                    textEditingController.text.trim(),
-                  );
-                },
-                icon: const Icon(Icons.add),
-                label: Text(context.l10n.add),
-              ),
+  Widget build(BuildContext context) => SettingsDetailScaffold(
+        title: const Text('屏蔽规则'),
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 1000),
+            child: DanmakuShieldEditor(
+              controller: inject<MyController>(),
+              padding: const EdgeInsets.all(16),
             ),
-            onSubmitted: (_) {
-              myController.addShieldList(
-                textEditingController.text.trim(),
-              );
-            },
           ),
-          SizedBox(height: 12),
-          Text(
-            context.l10n.regexBlockingDescription,
-          ),
-          Observer(builder: (context) {
-            return Text(
-              context.l10n.blockingRuleCount(myController.shieldList.length),
-            );
-          }),
-          SizedBox(height: 12),
-          Observer(builder: (context) {
-            return Wrap(
-              runSpacing: 12,
-              spacing: 12,
-              children: myController.shieldList
-                  .map(
-                    (item) => Chip(
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(32)),
-                      backgroundColor:
-                          Theme.of(context).colorScheme.secondaryContainer,
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      side: BorderSide.none,
-                      label: Text(
-                        item,
-                        style: TextStyle(
-                          fontSize: 14,
-                        ),
-                      ),
-                      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      deleteIcon: Icon(Icons.close, size: 18),
-                      deleteButtonTooltipMessage: '',
-                      onDeleted: () {
-                        myController.removeShieldList(item);
-                      },
-                    ),
-                  )
-                  .toList(),
-            );
-          })
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }

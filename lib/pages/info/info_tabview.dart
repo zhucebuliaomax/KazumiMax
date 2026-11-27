@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
 import 'package:kazumi/l10n/l10n.dart';
 import 'package:kazumi/bean/widget/error_widget.dart';
-import 'package:kazumi/bean/card/comments_card.dart';
+import 'package:kazumi/bean/widget/empty_state_widget.dart';
+import 'package:kazumi/pages/info/info_comments_view.dart';
 import 'package:kazumi/bean/card/character_card.dart';
 import 'package:kazumi/bean/card/staff_card.dart';
 import 'package:kazumi/bean/card/network_img_layer.dart';
@@ -20,7 +21,7 @@ class InfoTabView extends StatefulWidget {
   const InfoTabView({
     super.key,
     required this.commentsQueryTimeout,
-    required this.commentsIsEmpty,
+    required this.commentsHasLoaded,
     required this.charactersQueryTimeout,
     required this.charactersIsEmpty,
     required this.staffQueryTimeout,
@@ -36,7 +37,7 @@ class InfoTabView extends StatefulWidget {
     required this.bangumiItem,
     required this.commentsList,
     required this.commentsIsLoading,
-    this.onCommentsTabSelected,
+    required this.onWriteReview,
     required this.characterList,
     required this.staffList,
     required this.relationList,
@@ -44,9 +45,9 @@ class InfoTabView extends StatefulWidget {
   });
 
   final bool commentsQueryTimeout;
-  final bool commentsIsEmpty;
+  final bool commentsHasLoaded;
   final bool commentsIsLoading;
-  final VoidCallback? onCommentsTabSelected;
+  final VoidCallback onWriteReview;
   final bool charactersQueryTimeout;
   final bool charactersIsEmpty;
   final bool staffQueryTimeout;
@@ -70,32 +71,10 @@ class InfoTabView extends StatefulWidget {
   State<InfoTabView> createState() => _InfoTabViewState();
 }
 
-class _InfoTabViewState extends State<InfoTabView>
-    with SingleTickerProviderStateMixin {
+class _InfoTabViewState extends State<InfoTabView> {
   final maxWidth = 950.0;
   bool fullIntro = false;
   bool fullTag = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.tabController.addListener(_onTabChanged);
-    if (widget.tabController.index == 1) {
-      widget.onCommentsTabSelected?.call();
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.tabController.removeListener(_onTabChanged);
-    super.dispose();
-  }
-
-  void _onTabChanged() {
-    if (widget.tabController.index == 1) {
-      widget.onCommentsTabSelected?.call();
-    }
-  }
 
   Widget get infoBody {
     return Center(
@@ -111,8 +90,6 @@ class _InfoTabViewState extends State<InfoTabView>
               Text(context.l10n.introduction,
                   style: const TextStyle(fontSize: 18)),
               const SizedBox(height: 8),
-              // https://stackoverflow.com/questions/54091055/flutter-how-to-get-the-number-of-text-lines
-              // only show expand button when line > 7
               LayoutBuilder(builder: (context, constraints) {
                 final span = TextSpan(text: widget.bangumiItem.summary);
                 final tp =
@@ -124,7 +101,6 @@ class _InfoTabViewState extends State<InfoTabView>
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       SizedBox(
-                        // make intro expandable
                         height: fullIntro ? null : 120,
                         width: MediaQuery.sizeOf(context).width > maxWidth
                             ? maxWidth
@@ -171,7 +147,6 @@ class _InfoTabViewState extends State<InfoTabView>
                         ? widget.bangumiItem.tags.length
                         : 13, (int index) {
                   if (!fullTag && index == 12) {
-                    // make tag expandable
                     return ActionChip(
                       label: Text(
                         context.l10n.morePlus,
@@ -230,20 +205,19 @@ class _InfoTabViewState extends State<InfoTabView>
                   return SliverFillRemaining(
                     hasScrollBody: false,
                     child: GeneralErrorWidget(
-                      errMsg: context.l10n.loadRelatedItemsFailed,
-                      actions: [
-                        GeneralErrorButton(
-                          onPressed: widget.loadRelations,
-                          text: context.l10n.retry,
-                        ),
-                      ],
+                      title: '关联条目加载失败',
+                      errMsg: '请检查网络连接后重试。',
+                      onRetry: widget.loadRelations,
                     ),
                   );
                 }
                 if (widget.relationsHasLoaded && widget.relationList.isEmpty) {
                   return SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(child: Text(context.l10n.noRelatedItems)),
+                    child: GeneralEmptyState(
+                      icon: Icons.account_tree_rounded,
+                      title: currentL10n.noRelatedItems,
+                    ),
                   );
                 }
 
@@ -308,7 +282,6 @@ class _InfoTabViewState extends State<InfoTabView>
     );
   }
 
-  /// Bone for Skeleton Loader
   Widget get infoBodyBone {
     return Center(
       child: Padding(
@@ -342,146 +315,6 @@ class _InfoTabViewState extends State<InfoTabView>
     );
   }
 
-  Widget get commentsListBody {
-    return Builder(
-      builder: (BuildContext context) {
-        return NotificationListener<ScrollEndNotification>(
-          onNotification: (scrollEnd) {
-            final metrics = scrollEnd.metrics;
-            if (metrics.pixels >= metrics.maxScrollExtent - 200) {
-              widget.loadMoreComments(loadMore: widget.commentsList.isNotEmpty);
-            }
-            return true;
-          },
-          child: CustomScrollView(
-            scrollBehavior: const ScrollBehavior().copyWith(
-              scrollbars: false,
-            ),
-            key: PageStorageKey<String>('吐槽'),
-            slivers: <Widget>[
-              SliverOverlapInjector(
-                handle:
-                    NestedScrollView.sliverOverlapAbsorberHandleFor(context),
-              ),
-              SliverLayoutBuilder(builder: (context, _) {
-                final myInterest = widget.bangumiItem.interest;
-                final showMyReview = !widget.commentsIsLoading &&
-                    myInterest != null &&
-                    myInterest.hasUserProfile &&
-                    myInterest.hasReviewContent;
-                final listItemCount =
-                    widget.commentsList.length + (showMyReview ? 1 : 0);
-
-                if (listItemCount > 0) {
-                  return SliverList.separated(
-                    addAutomaticKeepAlives: false,
-                    itemCount: listItemCount,
-                    itemBuilder: (context, index) {
-                      final commentIndex = showMyReview ? index - 1 : index;
-                      final myUser = myInterest?.user;
-                      final card = showMyReview && index == 0 && myUser != null
-                          ? CommentsCard.own(
-                              commentItem: CommentItem(
-                                user: myUser,
-                                comment: Comment(
-                                  rate: myInterest.rate,
-                                  comment: myInterest.comment,
-                                  updatedAt: myInterest.updatedAt,
-                                ),
-                              ),
-                            )
-                          : CommentsCard(
-                              commentItem: widget.commentsList[commentIndex],
-                            );
-                      return SafeArea(
-                        top: false,
-                        bottom: false,
-                        child: Center(
-                          child: Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 16.0),
-                            child: SizedBox(
-                              width: MediaQuery.sizeOf(context).width > maxWidth
-                                  ? maxWidth
-                                  : MediaQuery.sizeOf(context).width - 32,
-                              child: card,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    separatorBuilder: (BuildContext context, int index) {
-                      return SafeArea(
-                        top: false,
-                        bottom: false,
-                        child: Center(
-                          child: Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 16.0),
-                            child: SizedBox(
-                              width: MediaQuery.sizeOf(context).width > maxWidth
-                                  ? maxWidth
-                                  : MediaQuery.sizeOf(context).width - 32,
-                              child: Divider(
-                                  thickness: 0.5, indent: 10, endIndent: 10),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                }
-                if (widget.commentsQueryTimeout) {
-                  return SliverFillRemaining(
-                    child: GeneralErrorWidget(
-                      errMsg: context.l10n.loadFailedRetry,
-                      actions: [
-                        GeneralErrorButton(
-                          onPressed: () {
-                            widget.loadMoreComments(
-                                loadMore: widget.commentsList.isNotEmpty);
-                          },
-                          text: context.l10n.retry,
-                        ),
-                      ],
-                    ),
-                  );
-                }
-                if (widget.commentsIsEmpty) {
-                  return SliverFillRemaining(
-                    child: Center(
-                      child: Text(context.l10n.nothingFound),
-                    ),
-                  );
-                }
-                return SliverList.builder(
-                  itemCount: 4,
-                  itemBuilder: (context, _) {
-                    return SafeArea(
-                      top: false,
-                      bottom: false,
-                      child: Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: SizedBox(
-                            width: MediaQuery.sizeOf(context).width > maxWidth
-                                ? maxWidth
-                                : MediaQuery.sizeOf(context).width - 32,
-                            child: CommentsCard.bone(),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                );
-              })
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget get staffListBody {
     return Builder(
       builder: (BuildContext context) {
@@ -489,7 +322,7 @@ class _InfoTabViewState extends State<InfoTabView>
           scrollBehavior: const ScrollBehavior().copyWith(
             scrollbars: false,
           ),
-          key: PageStorageKey<String>('制作人员'),
+          key: PageStorageKey<String>(currentL10n.staff),
           slivers: <Widget>[
             SliverOverlapInjector(
               handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
@@ -518,22 +351,18 @@ class _InfoTabViewState extends State<InfoTabView>
               if (widget.staffQueryTimeout) {
                 return SliverFillRemaining(
                   child: GeneralErrorWidget(
-                    errMsg: context.l10n.loadFailedRetry,
-                    actions: [
-                      GeneralErrorButton(
-                        onPressed: () {
-                          widget.loadStaff();
-                        },
-                        text: context.l10n.retry,
-                      ),
-                    ],
+                    title: '制作人员加载失败',
+                    errMsg: '请检查网络连接后重试。',
+                    onRetry: widget.loadStaff,
                   ),
                 );
               }
               if (widget.staffIsEmpty) {
-                return SliverFillRemaining(
-                  child: Center(
-                    child: Text(context.l10n.nothingFound),
+                return const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: GeneralEmptyState(
+                    icon: Icons.groups_rounded,
+                    title: '暂无制作人员信息',
                   ),
                 );
               }
@@ -571,7 +400,7 @@ class _InfoTabViewState extends State<InfoTabView>
           scrollBehavior: const ScrollBehavior().copyWith(
             scrollbars: false,
           ),
-          key: PageStorageKey<String>('角色'),
+          key: PageStorageKey<String>(currentL10n.characters),
           slivers: <Widget>[
             SliverOverlapInjector(
               handle: NestedScrollView.sliverOverlapAbsorberHandleFor(context),
@@ -600,22 +429,18 @@ class _InfoTabViewState extends State<InfoTabView>
               if (widget.charactersQueryTimeout) {
                 return SliverFillRemaining(
                   child: GeneralErrorWidget(
-                    errMsg: context.l10n.loadFailedRetry,
-                    actions: [
-                      GeneralErrorButton(
-                        onPressed: () {
-                          widget.loadCharacters();
-                        },
-                        text: context.l10n.retry,
-                      ),
-                    ],
+                    title: '角色列表加载失败',
+                    errMsg: '请检查网络连接后重试。',
+                    onRetry: widget.loadCharacters,
                   ),
                 );
               }
               if (widget.charactersIsEmpty) {
-                return SliverFillRemaining(
-                  child: Center(
-                    child: Text(context.l10n.nothingFound),
+                return const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: GeneralEmptyState(
+                    icon: Icons.people_alt_rounded,
+                    title: '暂无角色信息',
                   ),
                 );
               }
@@ -652,19 +477,13 @@ class _InfoTabViewState extends State<InfoTabView>
       controller: widget.tabController,
       children: [
         Builder(
-          // This Builder is needed to provide a BuildContext that is
-          // "inside" the NestedScrollView, so that
-          // sliverOverlapAbsorberHandleFor() can find the
-          // NestedScrollView.
+          // Resolve the overlap handle inside the NestedScrollView.
           builder: (BuildContext context) {
             return CustomScrollView(
               scrollBehavior: const ScrollBehavior().copyWith(
                 scrollbars: false,
               ),
-              // The PageStorageKey should be unique to this ScrollView;
-              // it allows the list to remember its scroll position when
-              // the tab view is not on the screen.
-              key: PageStorageKey<String>('概览'),
+              key: PageStorageKey<String>(context.l10n.overview),
               slivers: <Widget>[
                 SliverOverlapInjector(
                   handle:
@@ -681,7 +500,16 @@ class _InfoTabViewState extends State<InfoTabView>
             );
           },
         ),
-        commentsListBody,
+        InfoCommentsView(
+          interest: widget.bangumiItem.interest,
+          comments: widget.commentsList,
+          isLoading: widget.commentsIsLoading,
+          hasLoaded: widget.commentsHasLoaded,
+          hasError: widget.commentsQueryTimeout,
+          onReviewTap: widget.onWriteReview,
+          onRetry: () => widget.loadMoreComments(loadMore: false),
+          onLoadMore: () => widget.loadMoreComments(loadMore: true),
+        ),
         charactersListBody,
         relationsListBody,
         staffListBody,

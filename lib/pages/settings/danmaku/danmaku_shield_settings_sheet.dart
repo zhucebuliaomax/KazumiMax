@@ -1,114 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_modular/flutter_modular.dart';
+
 import 'package:kazumi/bean/dialog/material_bottom_sheet.dart';
 import 'package:kazumi/pages/my/my_controller.dart';
-import 'package:flutter_mobx/flutter_mobx.dart';
-import 'package:flutter_modular/flutter_modular.dart';
-import 'package:kazumi/l10n/l10n.dart';
+import 'package:kazumi/pages/settings/danmaku/danmaku_shield_editor.dart';
 
-class DanmakuShieldSettingsSheet extends StatefulWidget {
+class DanmakuShieldSettingsSheet extends StatelessWidget {
   const DanmakuShieldSettingsSheet({super.key});
 
   @override
-  State<DanmakuShieldSettingsSheet> createState() =>
-      _DanmakuShieldSettingsSheetState();
-}
-
-class _DanmakuShieldSettingsSheetState
-    extends State<DanmakuShieldSettingsSheet> {
-  final MyController myController = inject<MyController>();
-  final TextEditingController textEditingController = TextEditingController();
-
-  @override
-  void dispose() {
-    textEditingController.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: Column(
-        children: [
-          MaterialBottomSheetHeader(
-            title: context.l10n.danmakuBlocking,
-            description: context.l10n.danmakuShieldDescription,
-            onClose: () => Navigator.of(context).pop(),
-          ),
-          Expanded(
-            child: ListView(
-              padding: materialBottomSheetContentPadding,
-              children: [
-                MaterialBottomSheetSection(
-                  title: context.l10n.addBlockingRule,
-                  description: context.l10n.regexBlockingDescription,
-                  icon: Icons.add_circle_outline_rounded,
-                  child: TextField(
-                    controller: textEditingController,
-                    decoration: InputDecoration(
-                      border: const OutlineInputBorder(),
-                      hintText: context.l10n.blockingRuleHint,
-                      suffixIcon: TextButton.icon(
-                        onPressed: () {
-                          myController.addShieldList(
-                            textEditingController.text.trim(),
-                          );
-                        },
-                        icon: const Icon(Icons.add),
-                        label: Text(context.l10n.add),
-                      ),
-                    ),
-                    onSubmitted: (_) {
-                      myController.addShieldList(
-                        textEditingController.text.trim(),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Observer(builder: (context) {
-                  return MaterialBottomSheetSection(
-                    title: context.l10n
-                        .blockingRuleCount(myController.shieldList.length),
-                    icon: Icons.shield_outlined,
-                    child: Wrap(
-                      runSpacing: 12,
-                      spacing: 12,
-                      children: myController.shieldList
-                          .map(
-                            (item) => Chip(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(32),
-                              ),
-                              backgroundColor: Theme.of(context)
-                                  .colorScheme
-                                  .secondaryContainer,
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              side: BorderSide.none,
-                              label: Text(
-                                item,
-                                style: const TextStyle(fontSize: 14),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              deleteIcon: const Icon(Icons.close, size: 18),
-                              deleteButtonTooltipMessage: '',
-                              onDeleted: () {
-                                myController.removeShieldList(item);
-                              },
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  );
-                }),
-              ],
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
+          children: [
+            MaterialBottomSheetHeader(
+              title: '屏蔽规则',
+              onClose: () => Navigator.of(context).pop(),
             ),
-          ),
-        ],
-      ),
-    );
-  }
+            Expanded(
+              child: DanmakuShieldEditor(controller: inject<MyController>()),
+            ),
+          ],
+        ),
+      );
 }

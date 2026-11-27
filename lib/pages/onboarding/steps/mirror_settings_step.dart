@@ -1,95 +1,24 @@
 import 'package:flutter/material.dart';
-import 'package:kazumi/l10n/l10n.dart';
+import 'package:kazumi/bean/settings/network_mirror_settings.dart';
 import 'package:kazumi/pages/onboarding/onboarding_step_layout.dart';
-import 'package:kazumi/services/storage/storage.dart';
 
-class MirrorSettingsStep extends StatefulWidget {
+class MirrorSettingsStep extends StatelessWidget {
   const MirrorSettingsStep({super.key});
 
   @override
-  State<MirrorSettingsStep> createState() => _MirrorSettingsStepState();
-}
-
-class _MirrorSettingsStepState extends State<MirrorSettingsStep> {
-  late bool enableGitProxy;
-  late bool enableBangumiProxy;
-
-  @override
-  void initState() {
-    super.initState();
-    enableGitProxy = GStorage.getSetting(SettingsKeys.enableGitProxy);
-    enableBangumiProxy = GStorage.getSetting(SettingsKeys.enableBangumiProxy);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return OnboardingStepLayout(
-      leading: const OnboardingStepIcon(icon: Icons.public_rounded),
-      title: context.l10n.networkMirrors,
-      subtitle: context.l10n.networkMirrorsDescription,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Card(
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          color: colorScheme.surfaceContainerLow,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SwitchListTile(
-                secondary: const Icon(Icons.travel_explore_rounded),
-                title: Text(context.l10n.bangumiMirror),
-                subtitle: Text(context.l10n.bangumiMirrorDescription),
-                value: enableBangumiProxy,
-                onChanged: (value) async {
-                  enableBangumiProxy = value;
-                  await GStorage.putSetting(
-                      SettingsKeys.enableBangumiProxy, value);
-                  if (mounted) {
-                    setState(() {});
-                  }
-                },
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.extension_rounded),
-                title: Text(context.l10n.ruleRepositoryMirror),
-                subtitle: Text(context.l10n.ruleRepositoryMirrorDescription),
-                value: enableGitProxy,
-                onChanged: (value) async {
-                  enableGitProxy = value;
-                  await GStorage.putSetting(SettingsKeys.enableGitProxy, value);
-                  if (mounted) {
-                    setState(() {});
-                  }
-                },
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_outline_rounded,
-                        size: 16, color: colorScheme.onSurfaceVariant),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        context.l10n.mirrorSettingsLaterHint,
-                        style: Theme.of(context)
-                            .textTheme
-                            .bodySmall
-                            ?.copyWith(color: colorScheme.onSurfaceVariant),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const OnboardingStepLayout(
+    leading: OnboardingStepIcon(
+      icon: Icons.public_rounded,
+      shape: OnboardingIconShape.clover,
+    ),
+    title: '让连接更顺畅',
+    subtitle: '番剧信息、规则仓库与图片默认已开启加速，可按网络情况调整。',
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NetworkMirrorSettings(margin: EdgeInsets.zero),
+        OnboardingHint(text: '可在「设置 → 网络设置」中调整。'),
+      ],
+    ),
+  );
 }

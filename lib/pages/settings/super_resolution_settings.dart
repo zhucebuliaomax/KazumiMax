@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:kazumi/bean/appbar/sys_app_bar.dart';
+import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
@@ -45,10 +45,8 @@ class _SuperResolutionSettingsState extends State<SuperResolutionSettings> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: SysAppBar(
-        title: Text(context.l10n.superResolution),
-      ),
+    return SettingsDetailScaffold(
+      title: Text(context.l10n.superResolution),
       body: SettingsList(
         sections: [
           SettingsRadioSection<SuperResolutionMode>(

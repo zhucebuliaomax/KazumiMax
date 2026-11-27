@@ -6,14 +6,15 @@ import 'package:kazumi/pages/player/player_keyboard_shortcuts.dart';
 import 'package:kazumi/pages/player/controller/player_super_resolution.dart';
 import 'package:kazumi/pages/player/player_panel_hold.dart';
 import 'package:kazumi/pages/player/player_pointer_interaction.dart';
+import 'package:kazumi/pages/player/player_gesture_detector.dart';
 import 'package:kazumi/pages/player/player_screenshot_feedback_overlay.dart';
-import 'package:kazumi/pages/player/smallest_player_item_panel.dart';
+import 'package:kazumi/pages/player/player_screenshot_sheet.dart';
+import 'package:kazumi/pages/player/controller/player_screenshot_controller.dart';
 import 'package:kazumi/pages/player/syncplay_sheet.dart';
 import 'package:kazumi/utils/constants.dart';
 import 'package:kazumi/services/logging/logger.dart';
 import 'package:kazumi/services/player/pip_utils.dart';
 import 'package:kazumi/services/sync/webdav.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
 import 'package:kazumi/pages/player/player_controller.dart';
 import 'package:flutter/material.dart';
@@ -27,18 +28,16 @@ import 'package:kazumi/pages/player/video_details_sheet.dart';
 import 'package:screen_brightness_platform_interface/screen_brightness_platform_interface.dart';
 import 'package:kazumi/pages/history/history_controller.dart';
 import 'package:kazumi/services/storage/storage.dart';
-import 'package:kazumi/request/apis/danmaku_api.dart';
-import 'package:kazumi/modules/danmaku/danmaku_search_response.dart';
-import 'package:kazumi/modules/danmaku/danmaku_episode_response.dart';
 import 'package:kazumi/modules/danmaku/danmaku_module.dart';
 import 'package:kazumi/pages/player/controller/player_danmaku_controller.dart';
+import 'package:kazumi/pages/player/danmaku_source_sheet.dart';
 import 'package:kazumi/pages/player/player_item_surface.dart';
 import 'package:mobx/mobx.dart' as mobx;
 import 'package:kazumi/pages/my/my_controller.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:kazumi/services/player/audio_controller.dart';
+import 'package:kazumi/services/player/timed_shutdown_service.dart';
 import 'package:kazumi/utils/device.dart';
-import 'package:kazumi/services/platform/display_mode_service.dart';
 import 'package:kazumi/services/platform/player_menu_service.dart';
 
 class PlayerItem extends StatefulWidget {
@@ -46,30 +45,24 @@ class PlayerItem extends StatefulWidget {
     super.key,
     required this.playerController,
     required this.videoPageController,
-    required this.toggleMenu,
-    required this.showMenuImmediately,
-    required this.hideMenuImmediately,
+    required this.fillsWindow,
+    this.onToggleSidePanel,
     required this.changeEpisode,
     required this.onBackPressed,
     required this.keyboardFocus,
-    required this.sendDanmaku,
-    required this.showDanmakuDestinationPickerAndSend,
     required this.pauseForTimedShutdown,
     this.disableAnimations = false,
   });
 
   final PlayerController playerController;
   final VideoPageController videoPageController;
-  final VoidCallback toggleMenu;
-  final VoidCallback showMenuImmediately;
-  final VoidCallback hideMenuImmediately;
+  final bool fillsWindow;
+  final VoidCallback? onToggleSidePanel;
   final Future<void> Function(int episode, {int currentRoad, int offset})
       changeEpisode;
-  final void Function(BuildContext) onBackPressed;
-  final bool Function(String) sendDanmaku;
+  final VoidCallback onBackPressed;
   final FocusNode keyboardFocus;
   final bool disableAnimations;
-  final Future<bool> Function(String) showDanmakuDestinationPickerAndSend;
   final VoidCallback pauseForTimedShutdown;
 
   @override
@@ -77,7 +70,11 @@ class PlayerItem extends StatefulWidget {
 }
 
 class _PlayerItemState extends State<PlayerItem>
-    with WindowListener, WidgetsBindingObserver, TickerProviderStateMixin {
+    with
+        WindowListener,
+        WidgetsBindingObserver,
+        TickerProviderStateMixin,
+        KazumiDialogOwner {
   late final PlayerController playerController;
   late final VideoPageController videoPageController =
       widget.videoPageController;
@@ -95,7 +92,12 @@ class _PlayerItemState extends State<PlayerItem>
   final _videoSurfaceKey = GlobalKey();
   late bool _border;
   late double _opacity;
-  late double _fontSize;
+  double get _fontSize => GStorage.getSetting(
+        SettingsKeys.danmakuFontSize,
+        context: SettingContext(
+          compactLayout: MediaQuery.sizeOf(context).shortestSide < 600,
+        ),
+      );
   late double _danmakuArea;
   late bool _hideTop;
   late bool _hideBottom;
@@ -111,12 +113,11 @@ class _PlayerItemState extends State<PlayerItem>
   late bool _danmakuUseSystemFont;
   late double _danmakuBorderSize;
 
-  late bool haEnable;
   late bool autoPlayNext;
   late bool backgroundPlayback;
   late bool brightnessVolumeGesture;
 
-  /// Idle timeout before the player panel auto-hides, in milliseconds.
+  // Auto-hide delay in milliseconds.
   late int playerControllerLayerDisappearTime;
 
   Timer? hideTimer;
@@ -132,6 +133,9 @@ class _PlayerItemState extends State<PlayerItem>
   late final AnimationController _panelVisibilityController;
   late final AnimationController _screenshotFeedbackController;
   late final Animation<double> _screenshotFeedbackAnimation;
+  late final PlayerScreenshotController _screenshots =
+      playerController.screenshots;
+  bool _screenshotSheetOpen = false;
 
   double lastPlayerSpeed = 1.0;
   late double longPressPlaySpeed;
@@ -150,16 +154,11 @@ class _PlayerItemState extends State<PlayerItem>
     _scheduleAndroidPIPSourceRectSync();
   }
 
-  /// Pauses playback and suspends demuxer prefetch when the app is
-  /// backgrounded on Android/iOS, unless background playback is enabled.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.paused && !backgroundPlayback) {
-      // Requested before any await so the suspend intent is recorded in
-      // lifecycle dispatch order; a later resumed callback then wins even
-      // if this callback is still awaiting pause(). The demuxer keeps
-      // prefetching while paused, so suspend regardless of playing state.
+      // Suspend before awaiting pause so a later resume wins; pause alone keeps prefetching.
       final suspend = playerController.playback.setPrefetchSuspended(true);
       if (playerController.playback.mediaPlayer != null &&
           playerController.playback.playerPlaying) {
@@ -239,9 +238,7 @@ class _PlayerItemState extends State<PlayerItem>
     );
   }
 
-  /// The letterboxed video image in physical pixels, relative to the Flutter
-  /// view. Android animates the picture in picture window out of this rect
-  /// instead of shrinking the whole window.
+  // Android PiP expects the letterboxed video bounds in physical pixels.
   Rect? _androidPIPSourceRect() {
     if (!mounted) {
       return null;
@@ -254,7 +251,7 @@ class _PlayerItemState extends State<PlayerItem>
     if (size.isEmpty) {
       return null;
     }
-    Rect rect = renderObject.localToGlobal(Offset.zero) & size;
+    Rect rect = Offset.zero & size;
     final int videoWidth = playerController.debug.playerWidth;
     final int videoHeight = playerController.debug.playerHeight;
     if (videoWidth > 0 && videoHeight > 0) {
@@ -268,6 +265,8 @@ class _PlayerItemState extends State<PlayerItem>
         height: videoHeight * scale,
       );
     }
+    // Convert the fitted video rectangle to window coordinates for native PiP.
+    rect = MatrixUtils.transformRect(renderObject.getTransformTo(null), rect);
     final double ratio = MediaQuery.devicePixelRatioOf(context);
     return Rect.fromLTRB(
       rect.left * ratio,
@@ -277,9 +276,7 @@ class _PlayerItemState extends State<PlayerItem>
     );
   }
 
-  /// The panel is dropped before the request, not from the mode callback:
-  /// tearing it down while the window animates steals the frames the resized
-  /// surface needs.
+  // Remove controls before PiP entry to avoid rebuilding during the resize animation.
   Future<void> enterAndroidPictureInPicture() async {
     if (!Platform.isAndroid || !mounted) {
       return;
@@ -326,7 +323,6 @@ class _PlayerItemState extends State<PlayerItem>
     }
   }
 
-  /// Gesture triggered entry uses the rect last handed to the platform.
   void _scheduleAndroidPIPSourceRectSync() {
     if (!Platform.isAndroid || _pipSourceRectSyncScheduled) {
       return;
@@ -422,8 +418,6 @@ class _PlayerItemState extends State<PlayerItem>
       episode: targetEpisode,
       road: currentRoad,
     );
-    // Resolution failures surface through the controller's failed state;
-    // the toast here is progress feedback only.
     final targetRef = videoPageController.resolveEpisode(targetSelection);
     if (targetRef != null) {
       KazumiDialog.showToast(
@@ -480,13 +474,9 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   void handleShortcutExitFullscreen() {
-    if (videoPageController.isFullscreen && !isTablet()) {
-      try {
-        playerController.danmaku.canvasController.clear();
-      } catch (_) {}
-      DisplayModeService.exitFullScreen();
-      videoPageController.isFullscreen = !videoPageController.isFullscreen;
-    } else if (!Platform.isMacOS) {
+    if (videoPageController.isFullscreen) {
+      unawaited(videoPageController.fullscreen.setFullscreen(false));
+    } else if (isDesktop() && !Platform.isMacOS) {
       playerController.pause();
       windowManager.hide();
     }
@@ -496,7 +486,7 @@ class _PlayerItemState extends State<PlayerItem>
     if (playerController.panel.showVideoController) {
       hideVideoController();
     } else {
-      displayVideoController();
+      showVideoController();
     }
   }
 
@@ -681,7 +671,7 @@ class _PlayerItemState extends State<PlayerItem>
     }
   }
 
-  void _handleFullscreenChange(BuildContext context) async {
+  void _handleFullscreenChange() async {
     playerController.panel.lockPanel = false;
     _releasePlayerPanelHolds();
     playerController.danmaku.canvasController.clear();
@@ -696,12 +686,8 @@ class _PlayerItemState extends State<PlayerItem>
     _progressBarDragHold = acquirePlayerPanelHold();
   }
 
-  Future<void> handleProgressBarSeek(Duration duration) async {
-    if (!playerController.seeking.updateInteractiveSeek(duration)) {
-      await playerController.seek(duration);
-      return;
-    }
-    await _commitInteractiveSeek();
+  void handleProgressBarDragEnd(bool cancelled) {
+    unawaited(_finishInteractiveSeek(cancelled: cancelled));
   }
 
   void _beginInteractiveSeek() {
@@ -711,10 +697,11 @@ class _PlayerItemState extends State<PlayerItem>
     playerController.seeking.beginInteractiveSeek();
   }
 
-  Future<void> _commitInteractiveSeek() async {
+  Future<void> _finishInteractiveSeek({bool cancelled = false}) async {
     var completed = false;
     try {
-      completed = await playerController.seeking.commitInteractiveSeek();
+      completed = await playerController.seeking
+          .finishInteractiveSeek(cancelled: cancelled);
     } catch (e) {
       KazumiLogger().e('PlayerController: interactive seek failed', error: e);
     }
@@ -749,38 +736,120 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   Future<void> handleScreenshot() async {
-    _playScreenshotFeedback();
-
-    if (isDesktop()) {
-      KazumiDialog.showToast(message: currentL10n.desktopScreenshotUnsupported);
+    if (!mounted) return;
+    if (!isDesktop()) {
+      await _saveScreenshotToGallery();
       return;
     }
+    if (_screenshots.busy || _screenshotSheetOpen) return;
+    final episode = videoPageController.playbackEpisode;
+    final source = videoPageController.src;
+    final player = playerController.playback.mediaPlayer;
+    if (videoPageController.loading || player == null) {
+      KazumiDialog.showToast(message: '暂未获取到画面，请等视频显示后重试');
+      return;
+    }
+    final added = await _screenshots.capture(
+      capturePng: playerController.screenshotPng,
+      title: videoPageController.title,
+      episode:
+          videoPageController.resolveEpisode(episode)?.displayTitle ??
+          currentL10n.episodeNumber(episode.episode),
+      position: player.state.position,
+      isCurrent: () =>
+          mounted &&
+          !videoPageController.loading &&
+          videoPageController.playbackEpisode == episode &&
+          videoPageController.src == source &&
+          identical(playerController.playback.mediaPlayer, player),
+    );
+    if (!mounted) return;
+    if (added) _playScreenshotFeedback();
+    if (!_screenshotSheetOpen) {
+      showVideoController();
+      if (!added || _screenshots.candidates.length == 1) {
+        KazumiDialog.showToast(
+          message: added
+              ? '已截取画面，点击右上角图库挑选保存'
+              : _screenshots.message ?? '截图失败，请重试',
+          showActionButton: _screenshots.candidates.isNotEmpty,
+          actionLabel: '挑选截图',
+          onActionPressed: showScreenshotCandidates,
+        );
+      }
+    }
+  }
 
+  Future<void> _saveScreenshotToGallery() async {
+    _playScreenshotFeedback();
     try {
-      Uint8List? screenshot = await playerController.screenshotPng();
-
-      if (screenshot == null) {
+      final screenshot = await playerController.screenshotPng();
+      if (!mounted) return;
+      if (screenshot == null || screenshot.isEmpty) {
         KazumiDialog.showToast(message: currentL10n.screenshotNoImage);
         return;
       }
-
       final result = await SaverGallery.saveImage(
         screenshot,
         fileName: DateTime.timestamp().millisecondsSinceEpoch.toString(),
+        extension: 'png',
         skipIfExists: false,
       );
-      if (!result.isSuccess) {
-        KazumiDialog.showToast(
-            message: currentL10n
-                .screenshotSaveFailed(result.errorMessage ?? 'Unknown error'));
+      if (mounted && !result.isSuccess) {
+        KazumiDialog.showToast(message: currentL10n.screenshotSaveFailed(result.errorMessage ?? 'Unknown error'));
       }
     } catch (e) {
-      KazumiDialog.showToast(message: currentL10n.screenshotFailed('$e'));
+      if (mounted) KazumiDialog.showToast(message: currentL10n.screenshotFailed(e.toString()));
+    }
+  }
+
+  Future<void> showScreenshotCandidates() async {
+    if (!isDesktop() || !mounted || _screenshotSheetOpen || _screenshots.busy) {
+      return;
+    }
+    _screenshotSheetOpen = true;
+    final hold = acquirePlayerPanelHold();
+    final player = playerController.playback.mediaPlayer;
+    final episode = videoPageController.playbackEpisode;
+    final source = videoPageController.src;
+    final resume =
+        playerController.playback.playing &&
+        !playerController.syncplay.hasSession;
+    final sleepRemaining = TimedShutdownService().remainingSecondsNotifier.value;
+    final sleepDeadline = sleepRemaining > 0
+        ? DateTime.now().add(Duration(seconds: sleepRemaining))
+        : null;
+    try {
+      if (resume) await playerController.pause(enableSync: false);
+      if (!mounted) return;
+      await showPlayerScreenshotSheet(context, controller: _screenshots);
+    } finally {
+      _screenshotSheetOpen = false;
+      if (mounted) {
+        hold.release();
+        widget.keyboardFocus.requestFocus();
+        // Resume only the same local playback, respecting the sleep timer.
+        if (resume &&
+            identical(player, playerController.playback.mediaPlayer) &&
+            videoPageController.playbackEpisode == episode &&
+            videoPageController.src == source &&
+            !videoPageController.loading &&
+            !playerController.syncplay.hasSession &&
+            (sleepDeadline == null || DateTime.now().isBefore(sleepDeadline)) &&
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+            (ModalRoute.of(context)?.isCurrent ?? false)) {
+          await playerController.play(enableSync: false);
+        }
+      } else {
+        hold.releaseSilently();
+      }
     }
   }
 
   void _playScreenshotFeedback() {
-    if (!mounted) {
+    if (!mounted ||
+        widget.disableAnimations ||
+        MediaQuery.disableAnimationsOf(context)) {
       return;
     }
     _screenshotFeedbackController.forward(from: 0);
@@ -802,7 +871,7 @@ class _PlayerItemState extends State<PlayerItem>
             actions: [
               TextButton(
                 onPressed: () {
-                  KazumiDialog.dismiss();
+                  KazumiDialog.dismiss(context: context);
                 },
                 child: Text(context.l10n.confirm),
               ),
@@ -855,7 +924,8 @@ class _PlayerItemState extends State<PlayerItem>
                       true,
                     );
                   }
-                  KazumiDialog.dismiss();
+                  if (!context.mounted) return;
+                  KazumiDialog.dismiss(context: context);
                 },
                 child: Text(context.l10n.cancel),
               ),
@@ -868,7 +938,8 @@ class _PlayerItemState extends State<PlayerItem>
                       true,
                     );
                   }
-                  KazumiDialog.dismiss();
+                  if (!context.mounted) return;
+                  KazumiDialog.dismiss(context: context);
                 },
                 child: Text(context.l10n.confirm),
               ),
@@ -877,7 +948,7 @@ class _PlayerItemState extends State<PlayerItem>
         });
       });
 
-      if (confirmed) {
+      if (confirmed && mounted) {
         playerController.setShader(mode);
       }
     } else {
@@ -886,32 +957,23 @@ class _PlayerItemState extends State<PlayerItem>
   }
 
   void handleFullscreen() {
-    _handleFullscreenChange(context);
-    if (videoPageController.isFullscreen) {
-      DisplayModeService.exitFullScreen();
-      if (!isDesktop()) {
-        widget.showMenuImmediately();
-      }
-    } else {
-      DisplayModeService.enterFullScreen();
-      widget.hideMenuImmediately();
+    if (!videoPageController.isPip) {
+      unawaited(videoPageController.fullscreen.toggle());
     }
-    videoPageController.isFullscreen = !videoPageController.isFullscreen;
   }
 
   bool get _canHidePlayerPanel =>
       playerController.panel.canHidePlayerPanel && _playerPanelHolds.isEmpty;
 
   void showVideoController({bool restartHideTimer = true}) {
-    _panelVisibilityController.forward();
+    // Re-forwarding restarts the ticker and stalls a frame, so hover must not.
+    if (!_panelVisibilityController.isForwardOrCompleted) {
+      _panelVisibilityController.forward();
+    }
     playerController.panel.showVideoController = true;
     if (restartHideTimer && _canHidePlayerPanel) {
       _startHideTimer();
     }
-  }
-
-  void displayVideoController() {
-    showVideoController();
   }
 
   void hideVideoController() {
@@ -923,7 +985,6 @@ class _PlayerItemState extends State<PlayerItem>
     playerController.panel.showVideoController = false;
   }
 
-  // All temporary panel blockers flow through this single lease registry.
   PlayerPanelHold acquirePlayerPanelHold() {
     late final PlayerPanelHold hold;
     hold = PlayerPanelHold(
@@ -951,8 +1012,7 @@ class _PlayerItemState extends State<PlayerItem>
     }
   }
 
-  // Fullscreen and system overlay changes can tear down panel interactions, so
-  // the parent owns an emergency release path for every outstanding hold.
+  // Fullscreen and system overlays can dispose controls before their holds are released.
   void _releasePlayerPanelHolds() {
     for (final hold in _playerPanelHolds.toList()) {
       hold.releaseSilently();
@@ -1123,10 +1183,7 @@ class _PlayerItemState extends State<PlayerItem>
               .applyExternalVolume(playerController.playback.playerVolume);
         }
       }
-      if (!Platform.isWindows &&
-          !Platform.isMacOS &&
-          !Platform.isLinux &&
-          !playerController.panel.brightnessSeeking) {
+      if (!isDesktop() && !playerController.panel.brightnessSeeking) {
         ScreenBrightnessPlatform.instance.application.then((value) {
           if (!mounted) return;
           playerController.panel.brightness = value;
@@ -1148,8 +1205,7 @@ class _PlayerItemState extends State<PlayerItem>
           videoPageController.roadList[playingSelection.road];
       if (playerController.playback.completed && !videoPageController.loading) {
         if (playerController.playback.resumedNearEnd) {
-          // Completion of a stale near-end resume is not a real watch;
-          // replay from the beginning instead of advancing.
+          // Replay stale near-end resumes instead of advancing to the next episode.
           unawaited(playerController.playback.restartFromBeginning());
         } else if (playingSelection.episode < playingRoadData.data.length &&
             autoPlayNext) {
@@ -1157,8 +1213,7 @@ class _PlayerItemState extends State<PlayerItem>
             episode: playingSelection.episode + 1,
             road: playingSelection.road,
           );
-          // Resolution failures surface through the controller's failed state
-          // instead of silently retrying here every second.
+          // Let the controller report resolution failures without retrying every tick.
           final nextRef = videoPageController.resolveEpisode(nextSelection);
           if (nextRef != null) {
             KazumiDialog.showToast(
@@ -1175,164 +1230,14 @@ class _PlayerItemState extends State<PlayerItem>
     });
   }
 
-  void showDanmakuSearchDialog(String keyword) async {
-    KazumiDialog.dismiss();
-    KazumiDialog.showLoading(msg: currentL10n.searchingDanmaku);
-    DanmakuSearchResponse danmakuSearchResponse;
-    try {
-      danmakuSearchResponse = await DanmakuApi.searchAnimes(keyword);
-    } catch (e) {
-      KazumiDialog.dismiss();
-      KazumiDialog.showToast(
-          message: currentL10n.danmakuSearchError(e.toString()));
-      return;
-    }
-    KazumiDialog.dismiss();
-    if (danmakuSearchResponse.animes.isEmpty) {
-      KazumiDialog.showToast(message: currentL10n.noMatchingResults);
-      return;
-    }
-    await KazumiDialog.show(builder: (context) {
-      return Dialog(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              if (danmakuSearchResponse.hasMore)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-                  child: Text(
-                    context.l10n.tooManyDanmakuResultsHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.outline,
-                        ),
-                  ),
-                ),
-              ...danmakuSearchResponse.animes.map((danmakuInfo) {
-                return ListTile(
-                  title: Text(danmakuInfo.animeTitle),
-                  subtitle: danmakuInfo.typeDescription.isEmpty
-                      ? null
-                      : Text(danmakuInfo.typeDescription),
-                  onTap: () async {
-                    KazumiDialog.dismiss();
-                    KazumiDialog.showLoading(msg: currentL10n.searchingDanmaku);
-                    final DanmakuEpisodeResponse danmakuEpisodeResponse;
-                    try {
-                      danmakuEpisodeResponse =
-                          await DanmakuApi.getDanDanEpisodesByDanDanBangumiID(
-                              danmakuInfo.animeId);
-                    } catch (e) {
-                      KazumiDialog.dismiss();
-                      KazumiDialog.showToast(
-                          message:
-                              currentL10n.danmakuSearchError(e.toString()));
-                      return;
-                    }
-                    KazumiDialog.dismiss();
-                    if (danmakuEpisodeResponse.episodes.isEmpty) {
-                      KazumiDialog.showToast(
-                          message: currentL10n.noMatchingResults);
-                      return;
-                    }
-                    KazumiDialog.show(builder: (context) {
-                      return Dialog(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 560),
-                          child: ListView.builder(
-                            shrinkWrap: true,
-                            itemCount: danmakuEpisodeResponse.episodes.length,
-                            itemBuilder: (context, index) {
-                              final episode =
-                                  danmakuEpisodeResponse.episodes[index];
-                              return ListTile(
-                                title: Text(episode.episodeTitle),
-                                onTap: () async {
-                                  KazumiDialog.dismiss();
-                                  try {
-                                    videoPageController
-                                        .cancelAutomaticDanmakuLoad();
-                                    final hasDanmakus = await playerController
-                                        .danmaku
-                                        .getDanDanmakuByEpisodeID(
-                                            episode.episodeId);
-                                    if (!mounted) {
-                                      return;
-                                    }
-                                    if (hasDanmakus) {
-                                      playerController.danmaku
-                                          .setDanmakuEnabled(true);
-                                      KazumiDialog.showToast(
-                                          message: currentL10n
-                                              .danmakuSwitchSucceeded);
-                                    } else {
-                                      playerController.danmaku
-                                          .setDanmakuEnabled(false);
-                                      KazumiDialog.showToast(
-                                          message:
-                                              currentL10n.noDanmakuContent);
-                                    }
-                                  } catch (e) {
-                                    KazumiDialog.showToast(
-                                        message:
-                                            currentL10n.danmakuSwitchFailed);
-                                  }
-                                },
-                              );
-                            },
-                          ),
-                        ),
-                      );
-                    });
-                  },
-                );
-              }),
-            ],
-          ),
-        ),
-      );
-    });
-  }
-
   void showDanmakuSwitch() {
-    String searchKeyword = videoPageController.title;
-    KazumiDialog.show(
-      builder: (context) {
-        return AlertDialog(
-          title: Text(context.l10n.danmakuSearch),
-          content: TextFormField(
-            initialValue: searchKeyword,
-            decoration: InputDecoration(
-              hintText: context.l10n.animeName,
-            ),
-            onChanged: (value) => searchKeyword = value,
-            onFieldSubmitted: (keyword) {
-              showDanmakuSearchDialog(keyword);
-            },
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                KazumiDialog.dismiss();
-              },
-              child: Text(
-                context.l10n.cancel,
-                style: TextStyle(color: Theme.of(context).colorScheme.outline),
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                showDanmakuSearchDialog(searchKeyword);
-              },
-              child: Text(
-                context.l10n.submit,
-              ),
-            ),
-          ],
-        );
-      },
-    );
+    unawaited(showDanmakuSourceSheet(
+      context,
+      bangumiId: videoPageController.bangumiItem.id,
+      initialKeyword: videoPageController.title,
+      danmakuController: playerController.danmaku,
+      onBeforeApply: videoPageController.cancelAutomaticDanmakuLoad,
+    ));
   }
 
   void showVideoInfo() {
@@ -1345,37 +1250,6 @@ class _PlayerItemState extends State<PlayerItem>
       playerController: playerController,
       changeEpisode: widget.changeEpisode,
     );
-  }
-
-  /// Used to decide which panel is used.
-  /// It's too complicated to write these in conditional sentence.
-  /// * true: use [PlayerItemPanel]
-  /// * false: use [SmallestPlayerItemPanel]
-  bool needFullPanel(BuildContext context) {
-    // windows too small, workaround for ohos floating window
-    if (MediaQuery.sizeOf(context).width < LayoutBreakpoint.compact['width']!) {
-      return false;
-    }
-    // in desktop pip mode
-    if (videoPageController.isPip) {
-      return false;
-    }
-    // does not meet Google's phone landscape height and tablet landscape width requirements.
-    if (!isDesktop() &&
-        (MediaQuery.sizeOf(context).height >
-                LayoutBreakpoint.compact['height']! &&
-            MediaQuery.sizeOf(context).width <
-                LayoutBreakpoint.medium['width']!)) {
-      return false;
-    }
-    if (isDesktop() &&
-        (MediaQuery.sizeOf(context).height >
-                LayoutBreakpoint.compact['height']! &&
-            MediaQuery.sizeOf(context).width <
-                LayoutBreakpoint.compact['width']!)) {
-      return false;
-    }
-    return true;
   }
 
   @override
@@ -1392,7 +1266,7 @@ class _PlayerItemState extends State<PlayerItem>
     _fullscreenListener = mobx.reaction<bool>(
       (_) => videoPageController.isFullscreen,
       (_) {
-        _handleFullscreenChange(context);
+        _handleFullscreenChange();
       },
     );
     _playerSizeListener = mobx.reaction<String>(
@@ -1450,10 +1324,6 @@ class _PlayerItemState extends State<PlayerItem>
     );
     _border = GStorage.getSetting(SettingsKeys.danmakuBorder);
     _opacity = GStorage.getSetting(SettingsKeys.danmakuOpacity);
-    _fontSize = GStorage.getSetting(
-      SettingsKeys.danmakuFontSize,
-      context: SettingContext(compactLayout: isCompact()),
-    );
     _danmakuArea = GStorage.getSetting(SettingsKeys.danmakuArea);
     _hideTop = !GStorage.getSetting(SettingsKeys.danmakuTop);
     _hideBottom = !GStorage.getSetting(SettingsKeys.danmakuBottom);
@@ -1470,7 +1340,6 @@ class _PlayerItemState extends State<PlayerItem>
     _danmakuFontWeight = GStorage.getSetting(SettingsKeys.danmakuFontWeight);
     _danmakuUseSystemFont = GStorage.getSetting(SettingsKeys.useSystemFont);
     _danmakuBorderSize = GStorage.getSetting(SettingsKeys.danmakuBorderSize);
-    haEnable = GStorage.getSetting(SettingsKeys.hAenable);
     autoPlayNext = GStorage.getSetting(SettingsKeys.autoPlayNext);
     backgroundPlayback = GStorage.getSetting(SettingsKeys.backgroundPlayback);
     brightnessVolumeGesture =
@@ -1482,13 +1351,12 @@ class _PlayerItemState extends State<PlayerItem>
     unawaited(_bindAudioService());
     playerTimer = getPlayerTimer();
     windowManager.addListener(this);
-    displayVideoController();
+    showVideoController();
   }
 
   @override
   void dispose() {
-    // Playback lifetime is owned by the route-scoped PlayerController.
-    // This widget only detaches UI listeners and timers.
+    // The route-scoped PlayerController owns playback disposal.
     _fullscreenListener();
     _playerSizeListener();
     WidgetsBinding.instance.removeObserver(this);
@@ -1522,13 +1390,12 @@ class _PlayerItemState extends State<PlayerItem>
                   ? SystemMouseCursors.none
                   : SystemMouseCursors.basic,
               onHover: (PointerEvent pointerEvent) {
-                // workaround for android.
-                // I don't know why, but android tap event will trigger onHover event.
+                // Android taps can emit hover events.
                 if (isDesktop()) {
                   if (pointerEvent.position.dy > 50 &&
                       pointerEvent.position.dy <
                           MediaQuery.of(context).size.height - 70) {
-                    displayVideoController();
+                    showVideoController();
                   } else {
                     if (!playerController.panel.showVideoController) {
                       _panelVisibilityController.forward();
@@ -1547,12 +1414,7 @@ class _PlayerItemState extends State<PlayerItem>
                     playerController.setVolume(volume);
                   }
                 },
-                child: SizedBox(
-                  height: videoPageController.isFullscreen ||
-                          videoPageController.isPip
-                      ? (MediaQuery.of(context).size.height)
-                      : (MediaQuery.of(context).size.width * 9.0 / (16.0)),
-                  width: MediaQuery.of(context).size.width,
+                child: SizedBox.expand(
                   child: Stack(alignment: Alignment.center, children: [
                     PlayerKeyboardShortcuts(
                       focusScopeNode: widget.keyboardFocus,
@@ -1625,14 +1487,7 @@ class _PlayerItemState extends State<PlayerItem>
                         height: double.infinity,
                       ),
                     ),
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: videoPageController.isFullscreen ||
-                              videoPageController.isPip
-                          ? MediaQuery.sizeOf(context).height
-                          : (MediaQuery.sizeOf(context).width * 9 / 16),
+                    Positioned.fill(
                       child: DanmakuScreen(
                         key: _danmuKey,
                         createdController: (DanmakuController e) {
@@ -1648,8 +1503,7 @@ class _PlayerItemState extends State<PlayerItem>
                           area: _danmakuArea,
                           opacity: _opacity,
                           fontSize: _fontSize,
-                          // Playback speed is applied by updateDanmakuSpeed,
-                          // right after the controller is handed over.
+                          // Speed scaling is applied after canvas creation.
                           duration: _danmakuDuration,
                           lineHeight: _danmakuLineHeight,
                           strokeWidth: _border ? _danmakuBorderSize : 0.0,
@@ -1669,69 +1523,38 @@ class _PlayerItemState extends State<PlayerItem>
                     (Platform.isAndroid &&
                             (videoPageController.isPip || _pipEnterRequested))
                         ? const SizedBox.shrink()
-                        : (needFullPanel(context))
-                            ? PlayerItemPanel(
-                                playerController: playerController,
-                                videoPageController: videoPageController,
-                                onBackPressed: widget.onBackPressed,
-                                setPlaybackSpeed: setPlaybackSpeed,
-                                showDanmakuSwitch: showDanmakuSwitch,
-                                changeEpisode: widget.changeEpisode,
-                                toggleMenu: widget.toggleMenu,
-                                handleFullscreen: handleFullscreen,
-                                enterAndroidPictureInPicture:
-                                    enterAndroidPictureInPicture,
-                                handleProgressBarDragStart:
-                                    handleProgressBarDragStart,
-                                handleProgressBarSeek: handleProgressBarSeek,
-                                handleSuperResolutionChange:
-                                    handleSuperResolutionChange,
-                                handlePreNextEpisode: handlePreNextEpisode,
-                                panelVisibilityController:
-                                    _panelVisibilityController,
-                                keyboardFocus: widget.keyboardFocus,
-                                sendDanmaku: widget.sendDanmaku,
-                                acquirePlayerPanelHold: acquirePlayerPanelHold,
-                                onMenuVisibilityChanged:
-                                    _handlePlayerMenuVisibilityChanged,
-                                handleDanmaku: handleDanmaku,
-                                showVideoInfo: showVideoInfo,
-                                showSyncPlayPanel: showSyncPlayPanel,
-                                showDanmakuDestinationPickerAndSend:
-                                    widget.showDanmakuDestinationPickerAndSend,
-                                pauseForTimedShutdown:
-                                    widget.pauseForTimedShutdown,
-                                disableAnimations: widget.disableAnimations,
-                                handleScreenShot: handleScreenshot,
-                                skipOP: skipOP,
-                              )
-                            : SmallestPlayerItemPanel(
-                                playerController: playerController,
-                                videoPageController: videoPageController,
-                                onBackPressed: widget.onBackPressed,
-                                setPlaybackSpeed: setPlaybackSpeed,
-                                showDanmakuSwitch: showDanmakuSwitch,
-                                handleFullscreen: handleFullscreen,
-                                enterAndroidPictureInPicture:
-                                    enterAndroidPictureInPicture,
-                                handleProgressBarDragStart:
-                                    handleProgressBarDragStart,
-                                handleProgressBarSeek: handleProgressBarSeek,
-                                handleSuperResolutionChange:
-                                    handleSuperResolutionChange,
-                                panelVisibilityController:
-                                    _panelVisibilityController,
-                                acquirePlayerPanelHold: acquirePlayerPanelHold,
-                                onMenuVisibilityChanged:
-                                    _handlePlayerMenuVisibilityChanged,
-                                handleDanmaku: handleDanmaku,
-                                showVideoInfo: showVideoInfo,
-                                showSyncPlayPanel: showSyncPlayPanel,
-                                pauseForTimedShutdown:
-                                    widget.pauseForTimedShutdown,
-                                disableAnimations: widget.disableAnimations,
-                                skipOP: skipOP,
-                              ),
+                        : PlayerItemPanel(
+                            fillsWindow: widget.fillsWindow,
+                            playerController: playerController,
+                            videoPageController: videoPageController,
+                            onBackPressed: widget.onBackPressed,
+                            setPlaybackSpeed: setPlaybackSpeed,
+                            showDanmakuSwitch: showDanmakuSwitch,
+                            onToggleSidePanel: widget.onToggleSidePanel,
+                            handleFullscreen: handleFullscreen,
+                            enterAndroidPictureInPicture:
+                                enterAndroidPictureInPicture,
+                            handleProgressBarDragStart:
+                                handleProgressBarDragStart,
+                            handleProgressBarDragEnd: handleProgressBarDragEnd,
+                            handleSuperResolutionChange:
+                                handleSuperResolutionChange,
+                            onNextEpisode: () => handlePreNextEpisode('next'),
+                            panelVisibilityController:
+                                _panelVisibilityController,
+                            keyboardFocus: widget.keyboardFocus,
+                            acquirePlayerPanelHold: acquirePlayerPanelHold,
+                            onMenuVisibilityChanged:
+                                _handlePlayerMenuVisibilityChanged,
+                            handleDanmaku: handleDanmaku,
+                            showVideoInfo: showVideoInfo,
+                            showSyncPlayPanel: showSyncPlayPanel,
+                            pauseForTimedShutdown: widget.pauseForTimedShutdown,
+                            disableAnimations: widget.disableAnimations,
+                            handleScreenShot: handleScreenshot,
+                            showScreenshotCandidates: showScreenshotCandidates,
+                            skipOP: skipOP,
+                          ),
                     Positioned.fill(
                       left: 16,
                       top: 25,
@@ -1739,37 +1562,36 @@ class _PlayerItemState extends State<PlayerItem>
                       bottom: 15,
                       child: (isDesktop() || playerController.panel.lockPanel)
                           ? Container()
-                          : GestureDetector(
-                              onHorizontalDragStart: (_) {
+                          : PlayerGestureDetector(
+                              onSeekStart: () {
                                 playerController.panel.seekDirection = 0;
+                                playerController.panel.seekCancelPending = false;
                                 _beginInteractiveSeek();
                               },
-                              onHorizontalDragUpdate:
-                                  (DragUpdateDetails details) {
+                              onSeekUpdate: (delta, cancelPending) {
                                 playerController.panel.showSeekTime = true;
-                                if (details.delta.dx != 0) {
-                                  playerController.panel.seekDirection =
-                                      details.delta.dx > 0 ? 1 : -1;
-                                }
+                                playerController.panel.seekCancelPending =
+                                    cancelPending;
+                                if (delta == 0) return;
+                                playerController.panel.seekDirection =
+                                    delta > 0 ? 1 : -1;
                                 final double scale =
                                     180000 / MediaQuery.sizeOf(context).width;
                                 playerController.seeking.updateInteractiveSeek(
                                   playerController.playback.currentPosition +
                                       Duration(
                                         milliseconds:
-                                            (details.delta.dx * scale).round(),
+                                            (delta * scale).round(),
                                       ),
                                 );
                               },
-                              onHorizontalDragEnd: (_) {
+                              onSeekEnd: (cancelled) {
                                 playerController.panel.showSeekTime = false;
+                                playerController.panel.seekCancelPending = false;
                                 playerController.panel.seekDirection = 0;
-                                if (playerController
-                                    .seeking.hasActiveInteractiveSeek) {
-                                  unawaited(
-                                    _commitInteractiveSeek(),
-                                  );
-                                }
+                                unawaited(
+                                  _finishInteractiveSeek(cancelled: cancelled),
+                                );
                               },
                               onVerticalDragUpdate:
                                   (DragUpdateDetails details) async {
@@ -1786,7 +1608,6 @@ class _PlayerItemState extends State<PlayerItem>
                                 final double delta = details.delta.dy;
 
                                 if (tapPosition < sectionWidth) {
-                                  // Left half adjusts brightness.
                                   playerController.panel.brightnessSeeking =
                                       true;
                                   _showBrightnessAdjustmentHud();
@@ -1799,7 +1620,6 @@ class _PlayerItemState extends State<PlayerItem>
                                   setBrightness(result);
                                   playerController.panel.brightness = result;
                                 } else {
-                                  // Right half adjusts volume.
                                   _showVolumeAdjustmentHud();
                                   if (!playerController.panel.volumeSeeking) {
                                     playerController.panel.volumeSeeking = true;

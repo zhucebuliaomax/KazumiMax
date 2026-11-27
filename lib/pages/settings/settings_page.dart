@@ -1,393 +1,355 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_modular/flutter_modular.dart';
+
 import 'package:kazumi/bean/appbar/sys_app_bar.dart';
+import 'package:kazumi/l10n/l10n.dart';
 import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
 import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:kazumi/pages/about/about_page.dart';
-import 'package:kazumi/pages/my/my_controller.dart';
-import 'package:kazumi/pages/plugin_editor/plugin_view_page.dart';
-import 'package:kazumi/pages/settings/danmaku/danmaku_settings.dart';
-import 'package:kazumi/pages/settings/download_settings.dart';
-import 'package:kazumi/pages/settings/interface_settings.dart';
-import 'package:kazumi/pages/settings/keyboard_settings.dart';
+import 'package:kazumi/bean/widget/content_section.dart';
 import 'package:kazumi/pages/settings/player_settings.dart';
-import 'package:kazumi/pages/settings/proxy/proxy_settings_page.dart';
-import 'package:kazumi/pages/settings/theme_settings_page.dart';
-import 'package:kazumi/pages/webdav_editor/webdav_setting.dart';
-import 'package:kazumi/plugins/plugins_controller.dart';
 import 'package:kazumi/utils/constants.dart';
-import 'package:kazumi/l10n/app_localizations.dart';
-import 'package:kazumi/l10n/l10n.dart';
 
 class _SettingsCategory {
   const _SettingsCategory({
-    required this.id,
+    required this.label,
+    required this.description,
     required this.icon,
-    required this.builder,
+    required this.path,
   });
 
-  final String id;
+  final String label;
+  final String description;
   final IconData icon;
-  final WidgetBuilder builder;
+  final String path;
 }
 
 class _SettingsGroup {
-  const _SettingsGroup({required this.id, required this.categories});
+  const _SettingsGroup({required this.title, required this.categories});
 
-  final String id;
+  final String title;
   final List<_SettingsCategory> categories;
 }
 
-final List<_SettingsGroup> _settingsGroups = [
+List<_SettingsGroup> get _settingsGroups => [
   _SettingsGroup(
-    id: 'playback',
+    title: currentL10n.settingsGroupPlayback,
     categories: [
       _SettingsCategory(
-        id: 'player',
+        label: currentL10n.playerSettings,
+        description: currentL10n.playerSettingsDescription,
         icon: Icons.display_settings_rounded,
-        builder: (_) => const PlayerSettingsPage(),
+        path: '/settings/player',
       ),
       _SettingsCategory(
-        id: 'danmaku',
+        label: currentL10n.danmakuSettings,
+        description: currentL10n.danmakuSettingsDescription,
         icon: Icons.subtitles_rounded,
-        builder: (_) => const DanmakuSettingsPage(),
+        path: '/settings/danmaku',
       ),
       _SettingsCategory(
-        id: 'keyboard',
+        label: currentL10n.controlSettings,
+        description: currentL10n.controlSettingsDescription,
         icon: Icons.keyboard_rounded,
-        builder: (_) => const KeyboardSettingsPage(),
+        path: '/settings/keyboard',
       ),
     ],
   ),
   _SettingsGroup(
-    id: 'resources',
+    title: currentL10n.settingsGroupResources,
     categories: [
       _SettingsCategory(
-        id: 'plugin',
+        label: currentL10n.pluginManagement,
+        description: currentL10n.pluginManagementDescription,
         icon: Icons.extension_rounded,
-        builder: (_) => PluginViewPage(controller: inject<PluginsController>()),
+        path: '/settings/plugin',
       ),
       _SettingsCategory(
-        id: 'download',
+        label: currentL10n.downloadSettings,
+        description: currentL10n.downloadSettingsDescription,
         icon: Icons.downloading_rounded,
-        builder: (_) => const DownloadSettingsPage(),
+        path: '/settings/download-settings',
       ),
     ],
   ),
   _SettingsGroup(
-    id: 'application',
+    title: currentL10n.settingsGroupApplication,
     categories: [
       _SettingsCategory(
-        id: 'theme',
+        label: currentL10n.appearanceSettings,
+        description: currentL10n.appearanceSettingsDescription,
         icon: Icons.palette_rounded,
-        builder: (_) => const ThemeSettingsPage(),
+        path: '/settings/theme',
       ),
       _SettingsCategory(
-        id: 'interface',
+        label: currentL10n.interfaceSettings,
+        description: currentL10n.interfaceWindowDescription,
         icon: Icons.pages_rounded,
-        builder: (_) => const InterfaceSettingsPage(),
+        path: '/settings/interface',
       ),
       _SettingsCategory(
-        id: 'sync',
+        label: currentL10n.syncSettings,
+        description: currentL10n.syncDevicesDescription,
         icon: Icons.cloud_rounded,
-        builder: (_) => const WebDavSettingsPage(),
+        path: '/settings/sync',
       ),
       _SettingsCategory(
-        id: 'proxy',
-        icon: Icons.vpn_key_rounded,
-        builder: (_) => const ProxySettingsPage(),
+        label: currentL10n.networkSettings,
+        description: currentL10n.networkSettingsDescription,
+        icon: Icons.language_rounded,
+        path: '/settings/proxy',
       ),
     ],
   ),
   _SettingsGroup(
-    id: 'other',
+    title: currentL10n.settingsGroupOther,
     categories: [
       _SettingsCategory(
-        id: 'about',
+        label: currentL10n.updatePreferences,
+        description: currentL10n.updatePreferencesDescription,
+        icon: Icons.update_rounded,
+        path: '/settings/update',
+      ),
+      _SettingsCategory(
+        label: currentL10n.storageAndLogs,
+        description: currentL10n.imageCacheAndErrors,
+        icon: Icons.storage_rounded,
+        path: '/settings/storage',
+      ),
+      _SettingsCategory(
+        label: currentL10n.about,
+        description: currentL10n.versionAndLicenses,
         icon: Icons.info_outline_rounded,
-        builder: (_) => AboutPage(controller: inject<MyController>()),
+        path: '/settings/about',
       ),
     ],
   ),
 ];
 
-String _localizedGroupTitle(AppLocalizations l10n, String id) => switch (id) {
-      'playback' => l10n.settingsGroupPlayback,
-      'resources' => l10n.settingsGroupResources,
-      'application' => l10n.settingsGroupApplication,
-      _ => l10n.settingsGroupOther,
-    };
+String _normalizePath(String path) =>
+    path.endsWith('/') ? path.substring(0, path.length - 1) : path;
 
-String _localizedCategoryLabel(AppLocalizations l10n, String id) =>
-    switch (id) {
-      'player' => l10n.playerSettings,
-      'danmaku' => l10n.danmakuSettings,
-      'keyboard' => l10n.controlSettings,
-      'plugin' => l10n.pluginManagement,
-      'download' => l10n.downloadSettings,
-      'theme' => l10n.appearanceSettings,
-      'interface' => l10n.interfaceSettings,
-      'sync' => l10n.syncSettings,
-      'proxy' => l10n.proxySettings,
-      _ => l10n.about,
-    };
+bool _isWithinPath(String location, String path) =>
+    location == path || location.startsWith('$path/');
 
-String _localizedCategoryDescription(AppLocalizations l10n, String id) =>
-    switch (id) {
-      'player' => l10n.playerSettingsDescription,
-      'danmaku' => l10n.danmakuSettingsDescription,
-      'keyboard' => l10n.controlSettingsDescription,
-      'plugin' => l10n.pluginManagementDescription,
-      'download' => l10n.downloadSettingsDescription,
-      'theme' => l10n.appearanceSettingsDescription,
-      'interface' => l10n.interfaceSettingsDescription,
-      'sync' => l10n.syncSettingsDescription,
-      'proxy' => l10n.proxySettingsDescription,
-      _ => l10n.aboutDescription,
-    };
-
-/// Adds and removes pages without a transition, so a breakpoint reflow is
-/// carried by the rail animation alone instead of two animations at once.
-class _InstantTransitionDelegate extends TransitionDelegate<dynamic> {
-  const _InstantTransitionDelegate();
-
-  @override
-  Iterable<RouteTransitionRecord> resolve({
-    required List<RouteTransitionRecord> newPageRouteHistory,
-    required Map<RouteTransitionRecord?, RouteTransitionRecord>
-        locationToExitingPageRoute,
-    required Map<RouteTransitionRecord?, List<RouteTransitionRecord>>
-        pageRouteToPagelessRoutes,
-  }) {
-    final results = <RouteTransitionRecord>[];
-    for (final pageRoute in newPageRouteHistory) {
-      if (pageRoute.isWaitingForEnteringDecision) {
-        pageRoute.markForAdd();
-      }
-      results.add(pageRoute);
-    }
-    for (final exitingPageRoute in locationToExitingPageRoute.values) {
-      if (exitingPageRoute.isWaitingForExitingDecision) {
-        exitingPageRoute.markForComplete();
-        final pagelessRoutes = pageRouteToPagelessRoutes[exitingPageRoute];
-        if (pagelessRoutes != null) {
-          for (final pagelessRoute in pagelessRoutes) {
-            pagelessRoute.markForComplete();
-          }
-        }
-      }
-      results.add(exitingPageRoute);
-    }
-    return results;
+String _categoryPath(String location) {
+  if (location == '/settings') {
+    return '/settings/player';
   }
+  if (_isWithinPath(location, '/settings/bangumi') ||
+      _isWithinPath(location, '/settings/webdav')) {
+    return '/settings/sync';
+  }
+  for (final group in _settingsGroups) {
+    for (final category in group.categories) {
+      if (_isWithinPath(location, category.path)) {
+        return category.path;
+      }
+    }
+  }
+  return location;
+}
+
+class _SettingsCategorySelected extends Notification {
+  const _SettingsCategorySelected(this.path);
+
+  final String path;
 }
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  const SettingsPage({super.key, required this.location});
+
+  final String location;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  static const Duration _paneMotion = Duration(milliseconds: 250);
-  static const double _railWidth = 280;
-  static const ValueKey<String> _listPageKey =
-      ValueKey<String>('settings-list');
+  final _outletKey = GlobalKey<RouterOutletState>();
+  Object? _categoryNavigation;
+  late String _location = _normalizePath(widget.location);
 
-  /// Single-pane detail rides a real route so it keeps the platform transition.
-  final GlobalKey<NavigatorState> _detailNavigatorKey =
-      GlobalKey<NavigatorState>();
+  String get _selectedCategoryPath => _categoryPath(_location);
+  bool get _isSecondaryRoute =>
+      _location != '/settings' && _location != _selectedCategoryPath;
 
-  /// Single source of truth for the layout: it picks the right pane's content
-  /// in two-pane mode and whether the detail route is pushed in single-pane,
-  /// so resizing across the breakpoint reflows without losing the selection.
-  _SettingsCategory? _selected;
-
-  bool? _lastTwoPane;
-
-  bool _useTwoPane(BuildContext context) {
-    return MediaQuery.orientationOf(context) == Orientation.landscape &&
-        MediaQuery.sizeOf(context).width > LayoutBreakpoint.compact['width']!;
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.location != widget.location) {
+      _categoryNavigation = null;
+      _location = _normalizePath(widget.location);
+    }
   }
 
-  void _backToCategoryList() {
-    setState(() => _selected = null);
+  void _replaceCategory(String path) {
+    final outlet = _outletKey.currentState!;
+    // Nested pushes leave _location unchanged, so check the stack as well.
+    if (!outlet.canPop &&
+        !_isSecondaryRoute &&
+        _selectedCategoryPath == path) {
+      return;
+    }
+    _categoryNavigation = null;
+    outlet.navigate(path);
+    setState(() => _location = path);
+  }
+
+  Future<void> _pushCategory(String path) async {
+    if (_categoryNavigation != null) return;
+    final navigation = Object();
+    final previousLocation = _location;
+    _categoryNavigation = navigation;
+    setState(() => _location = path);
+    await _outletKey.currentState!.push<void>(path);
+    // Ignore completions from history replaced by a rail selection.
+    if (!mounted || _categoryNavigation != navigation) return;
+    setState(() {
+      _categoryNavigation = null;
+      _location = previousLocation;
+    });
+  }
+
+  void _goBack() {
+    if (_outletKey.currentState?.maybePop() ?? false) return;
+    _exitSettings();
+  }
+
+  void _exitSettings() {
+    if (!context.maybePop()) context.navigate('/tab/my');
   }
 
   @override
   Widget build(BuildContext context) {
-    final twoPane = _useTwoPane(context);
-    // Falls back to the first category without writing it back, otherwise
-    // narrowing the window would jump into a category never picked.
-    final shown = _selected ?? _settingsGroups.first.categories.first;
-    final detail = twoPane ? null : _selected;
-    final layoutChanged = _lastTwoPane != null && _lastTwoPane != twoPane;
-    _lastTwoPane = twoPane;
-
-    return NavigatorPopHandler(
-      onPopWithResult: (_) => _detailNavigatorKey.currentState?.maybePop(),
-      child: Navigator(
-        key: _detailNavigatorKey,
-        transitionDelegate: layoutChanged
-            ? const _InstantTransitionDelegate()
-            : const DefaultTransitionDelegate<dynamic>(),
-        onDidRemovePage: (page) {
-          // A layout-driven removal keeps the selection for the right pane.
-          if (page.key != _listPageKey && !_useTwoPane(context)) {
-            _backToCategoryList();
-          }
-        },
-        pages: [
-          MaterialPage(
-            key: _listPageKey,
-            child: _listScaffold(context, twoPane, shown),
-          ),
-          if (detail != null)
-            MaterialPage(
-              key: ValueKey<String>('settings-detail:${detail.id}'),
-              child: SettingsPaneScope(
-                embedded: false,
-                onBack: _backToCategoryList,
-                child: Builder(builder: detail.builder),
-              ),
+    return LayoutBuilder(builder: (context, constraints) {
+      final wide = constraints.maxWidth > LayoutBreakpoint.compact['width']!;
+      return NavigatorPopHandler<Object?>(
+        onPopWithResult: (_) => _goBack(),
+        child: Scaffold(
+          appBar: wide
+              ? SysAppBar(
+                  title: Text(context.l10n.settings),
+                  leading: BackButton(onPressed: _exitSettings),
+                )
+              : null,
+          body: SafeArea(
+            top: false,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Keep the outlet at the same tree position on resize.
+                SizedBox(
+                  width: wide ? 280 : 0,
+                  child: Offstage(
+                    offstage: !wide,
+                    child: _SettingsMenu(
+                      wide: true,
+                      selectedPath: _selectedCategoryPath,
+                      onSelect: _replaceCategory,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: SettingsPaneScope(
+                    embedded: wide,
+                    showBackButton: _isSecondaryRoute,
+                    onBack: _goBack,
+                    child: NotificationListener<_SettingsCategorySelected>(
+                      onNotification: (notification) {
+                        _pushCategory(notification.path);
+                        return true;
+                      },
+                      child: Theme(
+                        data: Theme.of(context).copyWith(
+                          pageTransitionsTheme: settingsPageTransitionsTheme,
+                        ),
+                        child: RouterOutlet(key: _outletKey),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-        ],
-      ),
-    );
+          ),
+        ),
+      );
+    });
   }
+}
 
-  Widget _listScaffold(
-    BuildContext context,
-    bool twoPane,
-    _SettingsCategory shown,
-  ) {
+class SettingsIndexPage extends StatelessWidget {
+  const SettingsIndexPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (SettingsPaneScope.of(context)?.embedded ?? false) {
+      return const PlayerSettingsPage();
+    }
     return Scaffold(
       appBar: SysAppBar(
         title: Text(context.l10n.settings),
-        // First route of the nested Navigator, so back must pop the outer one.
-        leading: IconButton(
-          onPressed: () => context.maybePop(),
-          icon: const Icon(Icons.arrow_back),
-        ),
+        leading: BackButton(onPressed: () {
+          if (!context.maybePop()) context.navigate('/tab/my');
+        }),
       ),
-      body: SafeArea(
-        top: false,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ClipRect(
-              child: AnimatedAlign(
-                duration: _paneMotion,
-                curve: Curves.easeInOutCubic,
-                alignment: Alignment.centerLeft,
-                widthFactor: twoPane ? 1 : 0,
-                child: SizedBox(
-                  width: _railWidth,
-                  child: _rail(context, shown),
-                ),
-              ),
-            ),
-            Expanded(
-              child: AnimatedSwitcher(
-                duration: _paneMotion,
-                switchInCurve: Curves.easeInOutCubic,
-                switchOutCurve: Curves.easeInOutCubic,
-                child: twoPane
-                    ? _detailPane(context, shown)
-                    : KeyedSubtree(
-                        key: const ValueKey<String>('categories'),
-                        child: _singlePaneBody(context),
-                      ),
-              ),
-            ),
-          ],
-        ),
+      body: _SettingsMenu(
+        wide: false,
+        onSelect: (path) => _SettingsCategorySelected(path).dispatch(context),
       ),
     );
   }
+}
 
-  /// Left unfilled so the pane shares the page surface; a fill would either
-  /// match the cards inside it or stack another tone step onto them.
-  Widget _detailPane(BuildContext context, _SettingsCategory shown) {
-    return Padding(
-      key: ValueKey<String>('pane:${shown.id}'),
-      padding: const EdgeInsets.fromLTRB(8, 0, 12, 0),
-      child: _withoutScrollbar(
-        context,
-        SettingsPaneScope(
-          embedded: true,
-          child: Builder(builder: shown.builder),
-        ),
-      ),
-    );
-  }
+class _SettingsMenu extends StatelessWidget {
+  const _SettingsMenu({
+    required this.wide,
+    this.selectedPath,
+    required this.onSelect,
+  });
 
-  /// Scoped so the lists inside each embedded settings page are covered too.
-  Widget _withoutScrollbar(BuildContext context, Widget child) {
+  final bool wide;
+  final String? selectedPath;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-      child: child,
-    );
-  }
-
-  Widget _rail(BuildContext context, _SettingsCategory shown) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return _withoutScrollbar(
-      context,
-      ListView(
-        padding: const EdgeInsets.fromLTRB(4, 0, 0, 12),
+      child: ListView(
+        padding: wide
+            ? const EdgeInsets.fromLTRB(4, 0, 0, 12)
+            : const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
-          for (final group in _settingsGroups) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(28, 16, 28, 8),
-              child: Text(
-                _localizedGroupTitle(context.l10n, group.id),
-                style:
-                    textTheme.titleSmall?.copyWith(color: colorScheme.primary),
+          for (final group in _settingsGroups)
+            if (wide) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(28, 16, 28, 8),
+                child: SectionHeader(title: Text(group.title)),
               ),
-            ),
-            for (final category in group.categories)
-              _RailDestination(
-                category: category,
-                selected: category.id == shown.id,
-                onTap: () => setState(() => _selected = category),
+              for (final category in group.categories)
+                _RailDestination(
+                  category: category,
+                  selected: selectedPath == category.path,
+                  onTap: () => onSelect(category.path),
+                ),
+            ] else
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: ContentSection.group(
+                  title: group.title,
+                  children: [
+                    for (final category in group.categories)
+                      SettingsCategoryTile(
+                        icon: category.icon,
+                        title: category.label,
+                        description: category.description,
+                        onTap: () => onSelect(category.path),
+                      ),
+                  ],
+                ),
               ),
-          ],
         ],
       ),
-    );
-  }
-
-  Widget _singlePaneBody(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        for (final group in _settingsGroups) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              _localizedGroupTitle(context.l10n, group.id),
-              style: textTheme.titleSmall?.copyWith(color: colorScheme.primary),
-            ),
-          ),
-          SettingsSplitGroup(
-            children: [
-              for (final category in group.categories)
-                SettingsCategoryTile(
-                  icon: category.icon,
-                  title: _localizedCategoryLabel(context.l10n, category.id),
-                  description:
-                      _localizedCategoryDescription(context.l10n, category.id),
-                  onTap: () => setState(() => _selected = category),
-                ),
-            ],
-          ),
-        ],
-      ],
     );
   }
 }
@@ -427,7 +389,7 @@ class _RailDestination extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    _localizedCategoryLabel(context.l10n, category.id),
+                    category.label,
                     style: textTheme.labelLarge?.copyWith(color: foreground),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

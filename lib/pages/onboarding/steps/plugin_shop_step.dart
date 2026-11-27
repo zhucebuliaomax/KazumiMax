@@ -13,17 +13,16 @@ class PluginShopStep extends StatelessWidget {
   final PluginsController controller;
 
   @override
-  Widget build(BuildContext context) {
-    return OnboardingStepLayout(
-      leading: const OnboardingStepIcon(icon: Icons.travel_explore_rounded),
-      title: context.l10n.addRules,
-      subtitle: context.l10n.addRulesDescription,
-      child: PluginCatalogView(
+  Widget build(BuildContext context) => PluginCatalogView.onboarding(
         controller: controller,
-        listPadding: EdgeInsets.zero,
-        showRefreshButton: true,
-        compactLastUpdate: true,
-      ),
-    );
-  }
+        builder: (context, slivers) => OnboardingStepLayout.slivers(
+          leading: const OnboardingStepIcon(
+            icon: Icons.extension_rounded,
+            shape: OnboardingIconShape.flower,
+          ),
+          title: context.l10n.addAnimeSources,
+          subtitle: context.l10n.addAnimeSourcesDescription,
+          slivers: slivers,
+        ),
+      );
 }

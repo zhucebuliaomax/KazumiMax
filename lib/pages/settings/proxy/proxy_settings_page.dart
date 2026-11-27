@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:flutter_modular/flutter_modular.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
-import 'package:kazumi/services/storage/storage.dart';
-import 'package:kazumi/services/network/proxy_manager.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/l10n/l10n.dart';
+import 'package:kazumi/bean/settings/network_mirror_settings.dart';
+import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/services/network/proxy_manager.dart';
+import 'package:kazumi/services/storage/storage.dart';
 
 class ProxySettingsPage extends StatefulWidget {
   const ProxySettingsPage({super.key});
@@ -15,78 +16,50 @@ class ProxySettingsPage extends StatefulWidget {
 }
 
 class _ProxySettingsPageState extends State<ProxySettingsPage> {
-  late bool proxyEnable;
-
-  @override
-  void initState() {
-    super.initState();
-    proxyEnable = GStorage.getSetting(SettingsKeys.proxyEnable);
-  }
-
-  void onBackPressed(BuildContext context) {
-    if (KazumiDialog.observer.hasKazumiDialog) {
-      KazumiDialog.dismiss();
+  Future<void> _setProxyEnabled(bool value) async {
+    if (value && !GStorage.getSetting(SettingsKeys.proxyConfigured)) {
+      KazumiDialog.showToast(message: currentL10n.completeProxyTestFirst);
       return;
     }
-  }
-
-  Future<void> updateProxyEnable(bool value) async {
+    await GStorage.putSetting(SettingsKeys.proxyEnable, value);
     if (value) {
-      final proxyConfigured = GStorage.getSetting(SettingsKeys.proxyConfigured);
-      if (!proxyConfigured) {
-        KazumiDialog.showToast(message: context.l10n.completeProxyTestFirst);
-        return;
-      }
-      await GStorage.putSetting(SettingsKeys.proxyEnable, true);
       ProxyManager.applyProxy();
     } else {
-      await GStorage.putSetting(SettingsKeys.proxyEnable, false);
       ProxyManager.clearProxy();
     }
-    setState(() {
-      proxyEnable = value;
-    });
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: true,
-      onPopInvokedWithResult: (bool didPop, Object? result) {
-        onBackPressed(context);
-      },
-      child: SettingsDetailScaffold(
-        title: Text(context.l10n.proxySettings),
-        body: SettingsList(
-          sections: [
-            SettingsSection(
-              title: Text(context.l10n.proxy),
-              tiles: [
-                SettingsTile.switchTile(
-                  leading: Icons.vpn_key_rounded,
-                  onToggle: (value) async {
-                    await updateProxyEnable(value ?? !proxyEnable);
-                  },
-                  title: Text(context.l10n.enableProxy),
-                  description: Text(context.l10n.enableProxyDescription),
-                  initialValue: proxyEnable,
-                ),
-                SettingsTile(
-                  leading: Icons.tune_rounded,
-                  onPressed: (_) async {
-                    await context.pushNamed('/settings/proxy/editor');
-                    setState(() {
-                      proxyEnable =
-                          GStorage.getSetting(SettingsKeys.proxyEnable);
-                    });
-                  },
-                  title: Text(context.l10n.proxyConfiguration),
-                  description: Text(context.l10n.proxyConfigurationDescription),
-                ),
-              ],
-            ),
-          ],
-        ),
+    final proxyEnabled = GStorage.getSetting(SettingsKeys.proxyEnable);
+    return SettingsDetailScaffold(
+      title: Text(context.l10n.ruleEditorNetworkSettings),
+      body: SettingsList(
+        sections: [
+          const NetworkMirrorSettings(),
+          SettingsSection(
+            title: Text(context.l10n.proxy),
+            tiles: [
+              SettingsTile.switchTile(
+                leading: Icons.vpn_key_rounded,
+                onToggle: (value) => _setProxyEnabled(value ?? !proxyEnabled),
+                title: Text(context.l10n.enableProxy),
+                description: Text(context.l10n.enableProxyDescription),
+                initialValue: proxyEnabled,
+              ),
+              SettingsTile(
+                leading: Icons.tune_rounded,
+                onPressed: (_) async {
+                  await context.pushNamed('/settings/proxy/editor');
+                  if (mounted) setState(() {});
+                },
+                title: Text(context.l10n.proxyConfiguration),
+                description: Text(context.l10n.proxyConfigurationDescription),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

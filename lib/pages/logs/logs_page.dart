@@ -1,12 +1,16 @@
-import 'dart:io';
 import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
-import 'package:kazumi/bean/appbar/sys_app_bar.dart';
-import 'package:kazumi/bean/widget/empty_state_widget.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'package:kazumi/bean/dialog/dialog_helper.dart';
 import 'package:kazumi/l10n/l10n.dart';
+import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/widget/empty_state_widget.dart';
+import 'package:kazumi/bean/widget/error_widget.dart';
+import 'package:kazumi/bean/widget/loading_indicator.dart';
 
 class LogsPage extends StatefulWidget {
   const LogsPage({super.key});
@@ -58,6 +62,10 @@ class _LogsPageState extends State<LogsPage> {
 
   Future<void> _loadLogs() async {
     if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+    });
 
     try {
       final file = await _getLogsFile();
@@ -74,7 +82,6 @@ class _LogsPageState extends State<LogsPage> {
             ? _allLines.length
             : _initialLoadCount;
 
-        if (!mounted) return;
         setState(() {
           _logLines.clear();
           _logLines.addAll(_allLines.take(initialCount));
@@ -87,7 +94,7 @@ class _LogsPageState extends State<LogsPage> {
           _isLoading = false;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _hasError = true;
@@ -101,7 +108,6 @@ class _LogsPageState extends State<LogsPage> {
       return;
     }
 
-    // 使用 Future.microtask 避免在构建过程中调用 setState
     Future.microtask(() {
       if (!mounted) return;
 
@@ -111,7 +117,6 @@ class _LogsPageState extends State<LogsPage> {
 
       final newLines = _allLines.skip(_displayedLines).take(linesToLoad);
 
-      if (!mounted) return;
       setState(() {
         _logLines.addAll(newLines);
         _displayedLines += linesToLoad;
@@ -156,34 +161,33 @@ class _LogsPageState extends State<LogsPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: SysAppBar(
-        title: Text(context.l10n.logs),
-      ),
-      body: buildBody,
-      floatingActionButton: buildFloatingButtons,
+    return SettingsDetailScaffold(
+      title: Text(context.l10n.logs),
+      body: _buildBody(),
+      floatingActionButton: _buildFloatingButtons(),
     );
   }
 
-  Widget get buildBody {
+  Widget _buildBody() {
     if (_isLoading) {
       return const Center(
-        child: CircularProgressIndicator(),
+        child: LoadingIndicator(),
       );
     }
 
     if (_hasError) {
-      return Center(
-        child: Text(context.l10n.loadLogsFailed),
+      return GeneralErrorWidget(
+        title: '无法读取日志',
+        errMsg: '请稍后重新加载。',
+        icon: Icons.receipt_long_rounded,
+        onRetry: _loadLogs,
       );
     }
 
     if (_logLines.isEmpty) {
-      return Center(
-        child: GeneralEmptyState(
-          icon: Icons.receipt_long_rounded,
-          title: context.l10n.noLogs,
-        ),
+      return const GeneralEmptyState(
+        icon: Icons.receipt_long_rounded,
+        title: '还没有日志记录',
       );
     }
 
@@ -217,7 +221,7 @@ class _LogsPageState extends State<LogsPage> {
     );
   }
 
-  Widget get buildFloatingButtons {
+  Widget _buildFloatingButtons() {
     return Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [

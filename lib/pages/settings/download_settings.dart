@@ -1,14 +1,15 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+
 import 'package:kazumi/bean/dialog/dialog_helper.dart';
-import 'package:kazumi/services/platform/secure_bookmark_service.dart';
+import 'package:kazumi/l10n/l10n.dart';
+import 'package:kazumi/bean/settings/settings_detail_scaffold.dart';
+import 'package:kazumi/bean/settings/settings_list.dart';
+import 'package:kazumi/bean/widget/loading_indicator.dart';
+import 'package:kazumi/services/download/download_directory_service.dart';
 import 'package:kazumi/services/storage/storage.dart';
 import 'package:kazumi/utils/file_system.dart';
-import 'package:kazumi/bean/settings/settings_list.dart';
-import 'package:file_picker/file_picker.dart';
-import 'package:kazumi/l10n/l10n.dart';
 
 class DownloadSettingsPage extends StatefulWidget {
   const DownloadSettingsPage({super.key});
@@ -18,6 +19,7 @@ class DownloadSettingsPage extends StatefulWidget {
 }
 
 class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
+  final _directoryService = DownloadDirectoryService();
   late int parallelEpisodes;
   late int parallelSegments;
   late bool downloadDanmaku;
@@ -33,15 +35,11 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     parallelSegments =
         GStorage.getSetting(SettingsKeys.downloadParallelSegments);
     downloadDanmaku = GStorage.getSetting(SettingsKeys.downloadDanmaku);
-    downloadDirectory =
-        GStorage.getSetting(SettingsKeys.downloadDirectory).trim();
+    downloadDirectory = _directoryService.customDirectory;
     _loadDefaultDownloadDirectory();
   }
 
-  bool get _canPickDirectory => supportsCustomDownloadDirectory;
-
-  bool get _hasCustomDirectory =>
-      _canPickDirectory && downloadDirectory.isNotEmpty;
+  bool get _hasCustomDirectory => downloadDirectory.isNotEmpty;
 
   String get _effectiveDownloadDirectory =>
       _hasCustomDirectory ? downloadDirectory : defaultDownloadDirectory;
@@ -55,44 +53,23 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   }
 
   Future<void> _selectDownloadDirectory() async {
-    final l10n = context.l10n;
-    if (!_canPickDirectory) {
-      KazumiDialog.showToast(message: l10n.directorySelectionUnsupported);
-      return;
-    }
     if (isSelectingDirectory) return;
 
     setState(() => isSelectingDirectory = true);
     try {
-      final effectiveDirectory = _effectiveDownloadDirectory;
-      final initialDirectory = effectiveDirectory.isNotEmpty &&
-              await Directory(effectiveDirectory).exists()
-          ? effectiveDirectory
-          : null;
-      final selectedPath = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: l10n.selectDownloadLocation,
-        initialDirectory: initialDirectory,
-      );
-      if (selectedPath == null || selectedPath.isEmpty) return;
-
-      await ensureDirectoryWritable(selectedPath);
-      if (!await SecureBookmarkService.persist(selectedPath)) {
-        KazumiDialog.showToast(message: l10n.directoryAccessFailed);
-        return;
-      }
-      await GStorage.putSetting(
-        SettingsKeys.downloadDirectory,
-        selectedPath,
-      );
+      final selectedPath = await _directoryService.selectDirectory();
+      if (selectedPath == null) return;
       if (mounted) {
         setState(() => downloadDirectory = selectedPath);
       }
-      KazumiDialog.showToast(message: l10n.downloadLocationUpdated);
+      KazumiDialog.showToast(message: currentL10n.downloadLocationUpdated);
+    } on DownloadDirectoryException catch (e) {
+      KazumiDialog.showToast(message: e.message);
     } on FileSystemException catch (e) {
-      KazumiDialog.showToast(message: l10n.directoryWriteFailed(e.message));
+      KazumiDialog.showToast(message: currentL10n.directoryWriteFailed(e.message));
     } catch (e) {
       KazumiDialog.showToast(
-          message: l10n.downloadLocationSelectionFailed('$e'));
+          message: currentL10n.downloadLocationSelectionFailed('$e'));
     } finally {
       if (mounted) {
         setState(() => isSelectingDirectory = false);
@@ -101,13 +78,11 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
   }
 
   Future<void> _resetDownloadDirectory() async {
-    final message = context.l10n.defaultDownloadLocationRestored;
-    await SecureBookmarkService.clear();
-    await GStorage.putSetting(SettingsKeys.downloadDirectory, '');
+    await _directoryService.resetDirectory();
     if (mounted) {
       setState(() => downloadDirectory = '');
     }
-    KazumiDialog.showToast(message: message);
+    KazumiDialog.showToast(message: currentL10n.defaultDownloadLocationRestored);
   }
 
   @override
@@ -184,7 +159,7 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: LoadingIndicator(),
                       )
                     : _hasCustomDirectory
                         ? IconButton(
